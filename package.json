@@ -46,8 +46,10 @@
     "typecheck": "tsc --noEmit",
     "lint": "eslint src --ext ts",
     "package": "vsce package --no-dependencies",
-    "pretest": "pnpm run compile:test",
-    "test": "node out/test/runTests.js"
+    "pretest:integration": "pnpm run compile:test",
+    "test:unit": "node --import tsx --test \"src/git/**/*.test.ts\"",
+    "test:integration": "node out/test/runTests.js",
+    "test": "pnpm run test:unit && pnpm run test:integration"
   },
   "devDependencies": {
     "@types/mocha": "^10.0.10",
@@ -58,6 +60,7 @@
     "esbuild": "^0.20.0",
     "glob": "^11.1.0",
     "mocha": "^11.7.5",
+    "tsx": "^4.7.0",
     "typescript": "^5.3.3"
   }
 }
