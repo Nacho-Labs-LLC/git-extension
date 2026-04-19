@@ -1,4 +1,5 @@
 import * as vscode from 'vscode';
+import { registerBlameCommands } from './commands/blameCommands';
 
 /**
  * Extension entry point. Called the first time an activation event fires.
@@ -15,6 +16,11 @@ export function activate(context: vscode.ExtensionContext): void {
   );
 
   context.subscriptions.push(helloCmd);
+
+  // T-011: register the six Git: … commands + keybindings. Toggle state is
+  // exposed via the returned controller so T-008 / T-010 can subscribe once
+  // they land.
+  registerBlameCommands(context);
 
   console.log('[git-extension] activated');
 }

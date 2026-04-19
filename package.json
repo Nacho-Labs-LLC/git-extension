@@ -35,6 +35,53 @@
       {
         "command": "gitExtension.helloWorld",
         "title": "Git Extension: Hello World"
+      },
+      {
+        "command": "gitextension.toggleInlineBlame",
+        "title": "Toggle Inline Blame",
+        "category": "Git",
+        "enablement": "editorTextFocus"
+      },
+      {
+        "command": "gitextension.toggleGutterBlame",
+        "title": "Toggle Gutter Blame",
+        "category": "Git",
+        "enablement": "editorTextFocus"
+      },
+      {
+        "command": "gitextension.copyCommitSha",
+        "title": "Copy Commit SHA",
+        "category": "Git",
+        "enablement": "editorTextFocus"
+      },
+      {
+        "command": "gitextension.openCommitDiff",
+        "title": "Open Commit Diff",
+        "category": "Git",
+        "enablement": "editorTextFocus"
+      },
+      {
+        "command": "gitextension.openFileAtCommit",
+        "title": "Open File at Commit",
+        "category": "Git",
+        "enablement": "editorTextFocus"
+      },
+      {
+        "command": "gitextension.openCommitGraph",
+        "title": "Open Commit Graph",
+        "category": "Git"
+      }
+    ],
+    "keybindings": [
+      {
+        "command": "gitextension.toggleInlineBlame",
+        "key": "alt+b",
+        "when": "editorTextFocus"
+      },
+      {
+        "command": "gitextension.toggleGutterBlame",
+        "key": "alt+shift+b",
+        "when": "editorTextFocus"
       }
     ]
   },
