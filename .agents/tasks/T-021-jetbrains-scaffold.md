@@ -1,14 +1,16 @@
 ---
 id: T-021
 title: JetBrains plugin scaffold (Kotlin)
-status: backlog
+status: done
 priority: P2
 created: 2026-04-19
 depends_on: []
 labels:
 - jetbrains
 - setup
-agent: null
+task_type: null
+epic_id: null
+agent: claude-code
 model: null
 branch: feat/T-021-jetbrains-scaffold
 github_issue: null

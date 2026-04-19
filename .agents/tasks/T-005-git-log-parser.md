@@ -1,7 +1,7 @@
 ---
 id: T-005
 title: Git log parser
-status: backlog
+status: ready
 priority: P1
 created: 2026-04-19
 depends_on:
@@ -10,6 +10,8 @@ depends_on:
 labels:
 - git-data
 - core
+task_type: null
+epic_id: null
 agent: null
 model: null
 branch: feat/T-005-git-log-parser

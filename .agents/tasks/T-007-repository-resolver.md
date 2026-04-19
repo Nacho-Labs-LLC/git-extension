@@ -1,7 +1,7 @@
 ---
 id: T-007
 title: Repository resolver
-status: backlog
+status: done
 priority: P1
 created: 2026-04-19
 depends_on:
@@ -9,6 +9,8 @@ depends_on:
 labels:
 - git-data
 - core
+task_type: null
+epic_id: null
 agent: null
 model: null
 branch: feat/T-007-repository-resolver
@@ -31,12 +33,27 @@ Given a `vscode.Uri`, return the git repository root. Handle multi-root workspac
 
 ## Implementation Plan
 
-1. Create `src/git/repo.ts`
-2. Primary: use `vscode.git` API — `gitExtension.getAPI(1).getRepository(uri)?.rootUri.fsPath`
-3. Fallback (for unsupported URI schemes): walk up directory tree looking for `.git` entry (file or directory — both valid for submodules and worktrees)
-4. For submodules: `.git` may be a file (not a dir) containing `gitdir: ../...` — resolve that path
-5. Cache resolved roots in a `WeakMap<vscode.Uri, string | null>` to avoid repeated filesystem walks
-
+1. Bring T-001 scaffold into this worktree (package.json, tsconfig.json, esbuild.config.mjs, src/extension.ts, .vscode/, .vscodeignore, .env.example). T-001 is marked done but its files are uncommitted in its own worktree, so we stage them on this branch to unblock T-007.
+2. Split the resolver into two files so the testable logic has zero `vscode` imports:
+   - `src/git/repoResolver.ts` — pure. Exports `createResolver(deps)` and the `walkUpForGitDir` helper. Takes `{ fs, getGitRepoUri }` injection so tests can fake both filesystem and vscode.git API.
+   - `src/git/repo.ts` — vscode wrapper. Imports vscode, wires real deps, exports `resolveRepo(uri: vscode.Uri): string | null`.
+3. Resolution order inside `createResolver`:
+   a. Try injected vscode.git `getGitRepoUri(uri)` → return its fsPath.
+   b. Fallback: walk up from the file's directory looking for a `.git` entry.
+      - `.git` is a **directory** → repo root is that directory's parent.
+      - `.git` is a **file** (submodule or worktree) → read it, parse `gitdir: <path>` line, return the containing directory as the repo root (the resolved gitdir path points into the parent's `.git/modules/...` or `.git/worktrees/...`; the repo root is still the directory containing the `.git` file).
+   c. Hit filesystem root without finding `.git` → return `null`.
+4. Cache by resolved *directory* fsPath in a `Map<string, string | null>` — switching away from WeakMap since `vscode.Uri` instances aren't stable references, and multiple files in the same repo should share a cache entry keyed on their parent dir.
+5. Unit tests: use Node's built-in `node:test` + `tsx` (no heavy framework — T-003 can swap later). Stub `fs` and `getGitRepoUri`:
+   - resolves via vscode.git primary path
+   - resolves via filesystem walk (single repo)
+   - resolves submodule root (`.git` is a file containing `gitdir:`)
+   - resolves worktree root (`.git` file pointing to `.git/worktrees/<name>`)
+   - returns null for paths with no `.git` anywhere up the tree
+   - does not throw when fs calls throw ENOENT
+   - cache hit avoids repeated fs walks
+6. Add minimal `tsx` devDep and `"test": "node --import tsx --test src/**/*.test.ts"` script.
+7. Run `pnpm install`, `pnpm typecheck`, `pnpm test`. Commit.
 ## Technical Notes
 
 - `vscode.git` API requires `extensionDependencies: ["vscode.git"]` in package.json

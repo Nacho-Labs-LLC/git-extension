@@ -1,7 +1,7 @@
 ---
 id: T-002
 title: CI pipeline (GitHub Actions)
-status: backlog
+status: ready
 priority: P1
 created: 2026-04-19
 depends_on:
@@ -9,6 +9,8 @@ depends_on:
 labels:
 - setup
 - ci
+task_type: null
+epic_id: null
 agent: null
 model: null
 branch: feat/T-002-ci-pipeline
