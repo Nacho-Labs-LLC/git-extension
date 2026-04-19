@@ -1,0 +1,21 @@
+import * as path from 'path';
+import { runTests } from '@vscode/test-electron';
+
+async function main(): Promise<void> {
+  const extensionDevelopmentPath = path.resolve(__dirname, '../../');
+  const extensionTestsPath = path.resolve(__dirname, './suite/index');
+
+  await runTests({
+    extensionDevelopmentPath,
+    extensionTestsPath,
+    launchArgs: [
+      '--disable-extensions',   // faster CI — no other extensions interfere
+      '--no-sandbox',           // required in headless Linux CI
+    ],
+  });
+}
+
+main().catch((err: unknown) => {
+  console.error('Test run failed:', err);
+  process.exit(1);
+});

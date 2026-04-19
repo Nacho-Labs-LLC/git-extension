@@ -1,0 +1,63 @@
+{
+  "name": "git-extension",
+  "displayName": "Git Extension",
+  "description": "Free inline blame, commit graph, file history, and worktree UI for VS Code.",
+  "version": "0.0.1",
+  "publisher": "naterchrdsn",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/naterchrdsn/git-extension.git"
+  },
+  "engines": {
+    "vscode": "^1.85.0"
+  },
+  "categories": [
+    "SCM Providers",
+    "Other"
+  ],
+  "keywords": [
+    "git",
+    "blame",
+    "graph",
+    "history",
+    "worktree"
+  ],
+  "main": "./dist/extension.js",
+  "activationEvents": [
+    "onStartupFinished"
+  ],
+  "extensionDependencies": [
+    "vscode.git"
+  ],
+  "contributes": {
+    "commands": [
+      {
+        "command": "gitExtension.helloWorld",
+        "title": "Git Extension: Hello World"
+      }
+    ]
+  },
+  "scripts": {
+    "vscode:prepublish": "pnpm run compile",
+    "compile": "node esbuild.config.mjs",
+    "compile:test": "tsc --project tsconfig.test.json",
+    "watch": "node esbuild.config.mjs --watch",
+    "typecheck": "tsc --noEmit",
+    "lint": "eslint src --ext ts",
+    "package": "vsce package --no-dependencies",
+    "pretest": "pnpm run compile:test",
+    "test": "node out/test/runTests.js"
+  },
+  "devDependencies": {
+    "@types/mocha": "^10.0.10",
+    "@types/node": "^20.11.0",
+    "@types/vscode": "^1.85.0",
+    "@vscode/test-electron": "^2.5.2",
+    "@vscode/vsce": "^2.24.0",
+    "esbuild": "^0.20.0",
+    "glob": "^11.1.0",
+    "mocha": "^11.7.5",
+    "typescript": "^5.3.3"
+  }
+}
