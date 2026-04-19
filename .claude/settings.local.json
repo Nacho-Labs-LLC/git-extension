@@ -1,0 +1,53 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(git init:*)",
+      "Bash(git add:*)",
+      "Bash(git commit:*)",
+      "Bash(git push:*)",
+      "Bash(git status:*)",
+      "Bash(git diff:*)",
+      "Bash(git log:*)",
+      "Bash(git branch:*)",
+      "Bash(git checkout:*)",
+      "Bash(git remote:*)",
+      "Bash(git tag:*)",
+      "Bash(git worktree:*)",
+      "Bash(git rev-parse:*)",
+      "Bash(git show:*)",
+      "Bash(git blame:*)",
+      "Bash(git for-each-ref:*)",
+      "Bash(pnpm install:*)",
+      "Bash(pnpm run:*)",
+      "Bash(pnpm test:*)",
+      "Bash(pnpm build:*)",
+      "Bash(pnpm typecheck:*)",
+      "Bash(pnpm package:*)",
+      "Bash(npx vsce:*)",
+      "Bash(gh issue list:*)",
+      "Bash(gh issue view:*)",
+      "Bash(gh pr list:*)",
+      "Bash(gh pr view:*)",
+      "Bash(gh repo:*)",
+      "Bash(ls:*)",
+      "Bash(find:*)",
+      "Bash(grep:*)",
+      "Bash(cat:*)",
+      "WebFetch(domain:code.visualstudio.com)",
+      "WebFetch(domain:github.com)",
+      "WebFetch(domain:git-scm.com)",
+      "WebFetch(domain:plugins.jetbrains.com)"
+    ]
+  },
+  "systemPromptAppendix": "Git extension project: free VS Code extension replacing GitLens (paywalled) and Git Graph (abandoned). Features: inline blame, commit graph, file history, worktrees, squash/amend — all free. Stack: TypeScript, VS Code Extension API, ESBuild, pnpm, Mocha. JetBrains port in Kotlin (Gradle, IntelliJ Platform SDK). Tasks in .agents/tasks/ (Faber format). Critical path: T-001 → T-003 → T-007 → T-004/T-005 → T-006 → T-008 onward.",
+  "customPrompts": {
+    "pickup": {
+      "path": "slash-commands/pickup.md",
+      "description": "Rehydrate context when starting work"
+    },
+    "handoff": {
+      "path": "slash-commands/handoff.md",
+      "description": "Package state for the next agent to resume"
+    }
+  }
+}

@@ -1,0 +1,20 @@
+node_modules/
+dist/
+out/
+*.vsix
+.vscode-test/
+
+# JetBrains
+jetbrains/build/
+jetbrains/.gradle/
+jetbrains/gradle/wrapper/gradle-wrapper.jar
+jetbrains/.idea/
+
+# Env
+.env
+.env.*
+!.env.example
+
+# OS
+.DS_Store
+Thumbs.db
