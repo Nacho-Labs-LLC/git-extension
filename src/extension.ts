@@ -1,6 +1,7 @@
 import * as vscode from 'vscode';
 import { registerBlameCommands } from './commands/blameCommands';
 import { blameCache } from './git/cache';
+import { InlineBlameDecoration } from './blame/inlineDecoration';
 import { CommitGraphPanel } from './graph/panel';
 import { resolveRepo } from './git/repo';
 
@@ -21,9 +22,20 @@ export function activate(context: vscode.ExtensionContext): void {
   context.subscriptions.push(helloCmd);
 
   // T-011: register the six Git: … commands + keybindings. Toggle state is
-  // exposed via the returned controller so T-008 / T-010 can subscribe once
-  // they land.
-  registerBlameCommands(context);
+  // exposed via the returned controller so T-008 / T-010 can subscribe.
+  const blameController = registerBlameCommands(context);
+
+  // T-008: inline blame decoration — shows author + relative date + subject at
+  // the end of the cursor line in muted text. Starts enabled by default.
+  const inlineBlame = new InlineBlameDecoration(
+    blameController.getToggleState().inlineBlame,
+  );
+  context.subscriptions.push(
+    inlineBlame,
+    blameController.onDidChangeToggleState((state) => {
+      inlineBlame.setEnabled(state.inlineBlame);
+    }),
+  );
 
   // T-006: wire blame cache watchers.
   //

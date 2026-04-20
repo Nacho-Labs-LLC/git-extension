@@ -91,7 +91,7 @@ const CTX_INLINE = 'gitextension.inlineBlame.enabled';
 const CTX_GUTTER = 'gitextension.gutterBlame.enabled';
 
 export class BlameCommandsController implements vscode.Disposable {
-  private state: BlameToggleState = { inlineBlame: false, gutterBlame: false };
+  private state: BlameToggleState = { inlineBlame: true, gutterBlame: false };
   private readonly emitter = new vscode.EventEmitter<BlameToggleState>();
 
   readonly onDidChangeToggleState = this.emitter.event;
@@ -276,8 +276,8 @@ export function registerBlameCommands(
   bind('gitextension.openCommitGraph', () => controller.openCommitGraph());
 
   // Seed the context keys so any `when` clauses using them have a defined
-  // state from activation onward.
-  void vscode.commands.executeCommand('setContext', CTX_INLINE, false);
+  // state from activation onward. Inline blame starts enabled by default (T-008).
+  void vscode.commands.executeCommand('setContext', CTX_INLINE, true);
   void vscode.commands.executeCommand('setContext', CTX_GUTTER, false);
 
   return controller;
