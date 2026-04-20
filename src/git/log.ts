@@ -23,6 +23,10 @@ export interface LogOptions {
   repoRoot: string;
   maxCount?: number;
   skip?: number;
+  /** Pass `--all` to include all branches/tags (used by the commit graph). */
+  all?: boolean;
+  /** Pass `--topo-order` for consistent topological ordering (used by the commit graph). */
+  topoOrder?: boolean;
 }
 
 export interface FileLogOptions extends LogOptions {
@@ -31,6 +35,8 @@ export interface FileLogOptions extends LogOptions {
 
 function buildLogArgs(options: LogOptions): string[] {
   const args: string[] = [`--format=${LOG_FORMAT}`];
+  if (options.all) args.push('--all');
+  if (options.topoOrder) args.push('--topo-order');
   if (options.maxCount !== undefined) args.push(`--max-count=${options.maxCount}`);
   if (options.skip !== undefined) args.push(`--skip=${options.skip}`);
   return args;

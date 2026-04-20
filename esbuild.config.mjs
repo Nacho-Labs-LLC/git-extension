@@ -1,7 +1,10 @@
 // ESBuild config for the Git Extension VS Code extension.
-// - `vscode` is a peer dep provided by the host — never bundle it.
-// - CommonJS output so Node's require() in the extension host works.
-// - Sourcemaps on in dev, off in production.
+//
+// Two bundles are produced:
+//   1. dist/extension.js  — extension host (Node CJS, vscode externalized)
+//   2. media/graph/main.js — commit-graph webview (browser IIFE, no externals)
+//
+// Sourcemaps on in dev, off in production.
 
 import esbuild from 'esbuild';
 
@@ -9,7 +12,7 @@ const watch = process.argv.includes('--watch');
 const production = process.argv.includes('--production');
 
 /** @type {import('esbuild').BuildOptions} */
-const options = {
+const extensionOptions = {
   entryPoints: ['src/extension.ts'],
   bundle: true,
   outfile: 'dist/extension.js',
@@ -22,10 +25,29 @@ const options = {
   logLevel: 'info',
 };
 
+/** @type {import('esbuild').BuildOptions} */
+const webviewOptions = {
+  entryPoints: ['media/graph/main.ts'],
+  bundle: true,
+  outfile: 'media/graph/main.js',
+  platform: 'browser',
+  format: 'iife',
+  target: 'es2020',
+  sourcemap: !production,
+  minify: production,
+  logLevel: 'info',
+};
+
 if (watch) {
-  const ctx = await esbuild.context(options);
-  await ctx.watch();
-  console.log('[esbuild] watching…');
+  const [extCtx, webCtx] = await Promise.all([
+    esbuild.context(extensionOptions),
+    esbuild.context(webviewOptions),
+  ]);
+  await Promise.all([extCtx.watch(), webCtx.watch()]);
+  console.log('[esbuild] watching extension + webview…');
 } else {
-  await esbuild.build(options);
+  await Promise.all([
+    esbuild.build(extensionOptions),
+    esbuild.build(webviewOptions),
+  ]);
 }
