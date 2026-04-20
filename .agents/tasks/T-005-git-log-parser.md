@@ -1,7 +1,7 @@
 ---
 id: T-005
 title: Git log parser
-status: ready
+status: done
 priority: P1
 created: 2026-04-19
 depends_on:
@@ -25,13 +25,13 @@ TypeScript module that returns structured commit history for a whole repo or a s
 
 ## Acceptance Criteria
 
-- [ ] `getLog({ repoRoot, maxCount, skip })` returns correct repo-wide history
-- [ ] `getFileLog({ repoRoot, filePath, maxCount, skip })` returns correct file history including across renames (`--follow`)
-- [ ] `getCommitDetail(repoRoot, sha)` returns stat summary and full diff text
-- [ ] Pagination (`maxCount` + `skip`) works correctly
-- [ ] Returns `[]` gracefully for empty repos or paths not in git
-- [ ] Unit tested against fixture repo
-- [ ] Exported type: `Commit { sha: string, author: string, email: string, timestamp: number, subject: string, body: string, parentShas: string[] }`
+- [x] `getLog({ repoRoot, maxCount, skip })` returns correct repo-wide history
+- [x] `getFileLog({ repoRoot, filePath, maxCount, skip })` returns correct file history including across renames (`--follow`)
+- [x] `getCommitDetail(repoRoot, sha)` returns stat summary and full diff text
+- [x] Pagination (`maxCount` + `skip`) works correctly
+- [x] Returns `[]` gracefully for empty repos or paths not in git
+- [x] Unit tested against fixture repo
+- [x] Exported type: `Commit { sha: string, author: string, email: string, timestamp: number, subject: string, body: string, parentShas: string[] }`
 
 ## Implementation Plan
 
