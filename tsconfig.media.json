@@ -1,0 +1,9 @@
+{
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "lib": ["ES2020", "DOM", "DOM.Iterable"],
+    "rootDir": "media"
+  },
+  "include": ["media/**/*"],
+  "exclude": ["node_modules", "dist", "out"]
+}

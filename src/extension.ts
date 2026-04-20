@@ -1,6 +1,7 @@
 import * as vscode from 'vscode';
 import { registerBlameCommands } from './commands/blameCommands';
 import { blameCache } from './git/cache';
+import { CommitGraphPanel } from './graph/panel';
 import { resolveRepo } from './git/repo';
 
 /**
@@ -40,6 +41,37 @@ export function activate(context: vscode.ExtensionContext): void {
     // Ensure pending debounce timers are cancelled when the extension shuts down.
     { dispose: () => blameCache.dispose() },
   );
+
+  // T-012: Commit graph webview panel.
+  const graphCmd = vscode.commands.registerCommand(
+    'gitextension.openCommitGraph',
+    () => {
+      let repoRoot: string | null = null;
+
+      const activeUri = vscode.window.activeTextEditor?.document.uri;
+      if (activeUri) {
+        repoRoot = resolveRepo(activeUri);
+      }
+
+      if (!repoRoot) {
+        const folders = vscode.workspace.workspaceFolders;
+        if (folders && folders.length > 0) {
+          repoRoot = resolveRepo(folders[0].uri);
+        }
+      }
+
+      if (!repoRoot) {
+        void vscode.window.showWarningMessage(
+          'Git Extension: no git repository found in the current workspace.',
+        );
+        return;
+      }
+
+      CommitGraphPanel.createOrShow(context, repoRoot);
+    },
+  );
+
+  context.subscriptions.push(graphCmd);
 
   console.log('[git-extension] activated');
 }

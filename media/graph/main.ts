@@ -1,0 +1,531 @@
+// Webview frontend for the Commit Graph panel.
+// Bundled by esbuild into media/graph/main.js — runs inside the VS Code webview.
+// NO imports from extension code — types are redeclared here to keep the bundle self-contained.
+
+// ─── VS Code API ──────────────────────────────────────────────────────────────
+
+declare function acquireVsCodeApi(): {
+  postMessage(msg: unknown): void;
+  getState<T>(): T | undefined;
+  setState<T>(state: T): void;
+};
+
+const vscode = acquireVsCodeApi();
+
+// ─── Shared types (duplicated from src/graph/layout.ts + src/graph/refs.ts) ──
+
+interface Connection { fromLane: number; toLane: number; color: string }
+type RefType = 'branch' | 'remoteBranch' | 'tag';
+interface RefLabel { name: string; fullName: string; type: RefType; isHead: boolean }
+interface GraphRow {
+  sha: string; shortSha: string; author: string; timestamp: number; subject: string;
+  refs: RefLabel[]; lane: number; color: string;
+  topEdges: Connection[]; bottomEdges: Connection[]; width: number;
+}
+
+type InboundMsg =
+  | { type: 'init'; rows: GraphRow[]; repoName: string; hasMore: boolean }
+  | { type: 'append'; rows: GraphRow[]; hasMore: boolean }
+  | { type: 'commitDetail'; sha: string; detail: string };
+
+// ─── Constants ────────────────────────────────────────────────────────────────
+
+const ROW_H = 28;
+const COL_W = 20;
+const NODE_R = 4.5;
+const STROKE_W = 1.5;
+const BUFFER_ROWS = 40; // extra rows rendered above + below the viewport
+
+// ─── State ────────────────────────────────────────────────────────────────────
+
+let rows: GraphRow[] = [];
+let hasMore = false;
+let isLoading = false;
+let selectedSha: string | null = null;
+
+// Virtual scroll
+let visibleStart = 0;
+let visibleEnd = 0;
+
+// ─── DOM refs ─────────────────────────────────────────────────────────────────
+
+let graphPane: HTMLElement;
+let scrollContainer: HTMLElement;
+let commitTable: HTMLTableElement;
+let tbodyEl: HTMLTableSectionElement;
+let detailPane: HTMLElement;
+let repoNameEl: HTMLElement;
+let commitCountEl: HTMLElement;
+let loadMoreRow: HTMLTableRowElement;
+let loadMoreBtn: HTMLButtonElement;
+let resizeHandle: HTMLElement;
+
+// ─── Entry point ──────────────────────────────────────────────────────────────
+
+window.addEventListener('message', (event: MessageEvent<InboundMsg>) => {
+  const msg = event.data;
+  switch (msg.type) {
+    case 'init':
+      handleInit(msg);
+      break;
+    case 'append':
+      handleAppend(msg);
+      break;
+    case 'commitDetail':
+      handleCommitDetail(msg);
+      break;
+  }
+});
+
+document.addEventListener('DOMContentLoaded', () => {
+  buildShell();
+  vscode.postMessage({ type: 'ready' });
+});
+
+// ─── Message handlers ─────────────────────────────────────────────────────────
+
+function handleInit(msg: { rows: GraphRow[]; repoName: string; hasMore: boolean }): void {
+  rows = msg.rows;
+  hasMore = msg.hasMore;
+  isLoading = false;
+
+  repoNameEl.textContent = msg.repoName;
+  updateCountLabel();
+  renderAll();
+
+  // Show load-more if needed
+  syncLoadMoreRow();
+}
+
+function handleAppend(msg: { rows: GraphRow[]; hasMore: boolean }): void {
+  rows.push(...msg.rows);
+  hasMore = msg.hasMore;
+  isLoading = false;
+
+  updateCountLabel();
+  syncLoadMoreRow();
+
+  // Re-render to include newly appended rows (virtual scroll will handle it)
+  renderVisible();
+}
+
+function handleCommitDetail(msg: { sha: string; detail: string }): void {
+  const row = rows.find(r => r.sha === msg.sha);
+  renderDetailContent(msg.sha, row, msg.detail);
+}
+
+// ─── Shell construction ───────────────────────────────────────────────────────
+
+function buildShell(): void {
+  const app = document.getElementById('app')!;
+  app.innerHTML = '';
+
+  // Header
+  const header = el('div', 'graph-header');
+  header.id = 'graph-header';
+  repoNameEl = el('span', '');
+  repoNameEl.id = 'repo-name';
+  commitCountEl = el('span', '');
+  commitCountEl.id = 'commit-count';
+  header.append(repoNameEl, commitCountEl);
+  app.appendChild(header);
+
+  // Body
+  const body = el('div', '');
+  body.id = 'graph-body';
+
+  // Graph pane
+  graphPane = el('div', '');
+  graphPane.id = 'graph-pane';
+
+  scrollContainer = el('div', '');
+  scrollContainer.id = 'graph-scroll-container';
+
+  commitTable = document.createElement('table');
+  commitTable.id = 'commit-table';
+
+  const colgroup = document.createElement('colgroup');
+  ['col-graph', 'col-refs', 'col-subject', 'col-sha', 'col-author', 'col-date'].forEach(cls => {
+    const c = document.createElement('col');
+    c.className = cls;
+    colgroup.appendChild(c);
+  });
+  commitTable.appendChild(colgroup);
+
+  tbodyEl = document.createElement('tbody');
+  commitTable.appendChild(tbodyEl);
+
+  loadMoreRow = document.createElement('tr');
+  loadMoreRow.id = 'load-more-row';
+  loadMoreRow.style.display = 'none';
+  const loadMoreTd = document.createElement('td');
+  loadMoreTd.colSpan = 6;
+  loadMoreBtn = document.createElement('button');
+  loadMoreBtn.id = 'load-more-btn';
+  loadMoreBtn.textContent = 'Load more commits…';
+  loadMoreBtn.addEventListener('click', loadMore);
+  loadMoreTd.appendChild(loadMoreBtn);
+  loadMoreRow.appendChild(loadMoreTd);
+  commitTable.appendChild(loadMoreRow);
+
+  scrollContainer.appendChild(commitTable);
+  graphPane.appendChild(scrollContainer);
+
+  // Resize handle
+  resizeHandle = el('div', '');
+  resizeHandle.id = 'resize-handle';
+  setupResizeHandle();
+
+  // Detail pane
+  detailPane = el('div', '');
+  detailPane.id = 'detail-pane';
+
+  body.append(graphPane, resizeHandle, detailPane);
+  app.appendChild(body);
+
+  // Scroll listener for virtual scrolling + infinite load
+  graphPane.addEventListener('scroll', onScroll, { passive: true });
+}
+
+// ─── Virtual scrolling ────────────────────────────────────────────────────────
+
+function renderAll(): void {
+  // Position virtual scroll container to match total rows
+  scrollContainer.style.height = `${rows.length * ROW_H + 32}px`; // +32 for load-more row
+  visibleStart = 0;
+  visibleEnd = 0;
+  renderVisible();
+}
+
+function renderVisible(): void {
+  if (rows.length === 0) return;
+
+  const scrollTop = graphPane.scrollTop;
+  const viewportH = graphPane.clientHeight;
+
+  const rawStart = Math.floor(scrollTop / ROW_H);
+  const rawEnd = Math.ceil((scrollTop + viewportH) / ROW_H);
+
+  const start = Math.max(0, rawStart - BUFFER_ROWS);
+  const end = Math.min(rows.length, rawEnd + BUFFER_ROWS);
+
+  if (start === visibleStart && end === visibleEnd) return;
+
+  visibleStart = start;
+  visibleEnd = end;
+
+  // Clear and re-render visible range
+  // Using innerHTML for simplicity (fast enough for ~80 rows at a time)
+  const frag = document.createDocumentFragment();
+
+  // Spacer row at the top
+  const topSpacer = document.createElement('tr');
+  topSpacer.style.height = `${start * ROW_H}px`;
+  topSpacer.id = 'spacer-top';
+  frag.appendChild(topSpacer);
+
+  for (let i = start; i < end; i++) {
+    frag.appendChild(buildRow(rows[i], i));
+  }
+
+  // Spacer row at the bottom
+  const bottomSpacer = document.createElement('tr');
+  const bottomH = Math.max(0, (rows.length - end) * ROW_H);
+  bottomSpacer.style.height = `${bottomH}px`;
+  bottomSpacer.id = 'spacer-bottom';
+  frag.appendChild(bottomSpacer);
+
+  // Replace tbody content (keep table structure)
+  tbodyEl.replaceChildren(frag);
+}
+
+function onScroll(): void {
+  renderVisible();
+
+  // Trigger load-more when within 300px of the bottom
+  if (!isLoading && hasMore) {
+    const { scrollTop, scrollHeight, clientHeight } = graphPane;
+    if (scrollTop + clientHeight >= scrollHeight - 300) {
+      loadMore();
+    }
+  }
+}
+
+// ─── Row rendering ────────────────────────────────────────────────────────────
+
+function buildRow(row: GraphRow, _index: number): HTMLTableRowElement {
+  const tr = document.createElement('tr');
+  tr.className = 'commit-row';
+  if (row.sha === selectedSha) tr.classList.add('selected');
+  tr.dataset['sha'] = row.sha;
+  tr.addEventListener('click', () => selectCommit(row.sha));
+
+  // 1. Graph SVG
+  const tdGraph = document.createElement('td');
+  tdGraph.className = 'td-graph';
+  tdGraph.appendChild(buildGraphSvg(row));
+  tr.appendChild(tdGraph);
+
+  // 2. Refs (branch/tag labels)
+  const tdRefs = document.createElement('td');
+  tdRefs.className = 'td-refs';
+  if (row.refs.length > 0) {
+    const container = el('div', 'refs-container');
+    for (const ref of row.refs) {
+      const chip = el('span', `ref-label ${ref.type}${ref.isHead ? ' head' : ''}`);
+      chip.textContent = ref.name;
+      chip.title = ref.fullName;
+      container.appendChild(chip);
+    }
+    tdRefs.appendChild(container);
+  }
+  tr.appendChild(tdRefs);
+
+  // 3. Subject
+  const tdSubject = document.createElement('td');
+  tdSubject.className = 'td-subject';
+  tdSubject.textContent = row.subject;
+  tdSubject.title = row.subject;
+  tr.appendChild(tdSubject);
+
+  // 4. Short SHA
+  const tdSha = document.createElement('td');
+  tdSha.className = 'td-sha';
+  tdSha.textContent = row.shortSha;
+  tr.appendChild(tdSha);
+
+  // 5. Author
+  const tdAuthor = document.createElement('td');
+  tdAuthor.className = 'td-author';
+  tdAuthor.textContent = row.author;
+  tdAuthor.title = row.author;
+  tr.appendChild(tdAuthor);
+
+  // 6. Date
+  const tdDate = document.createElement('td');
+  tdDate.className = 'td-date';
+  tdDate.textContent = formatDate(row.timestamp);
+  tr.appendChild(tdDate);
+
+  return tr;
+}
+
+// ─── SVG graph cell ───────────────────────────────────────────────────────────
+
+const SVG_NS = 'http://www.w3.org/2000/svg';
+
+function buildGraphSvg(row: GraphRow): SVGElement {
+  const svgW = row.width * COL_W + 4;
+  const svgH = ROW_H;
+  const midY = svgH / 2;
+
+  const svg = document.createElementNS(SVG_NS, 'svg');
+  svg.setAttribute('width', String(svgW));
+  svg.setAttribute('height', String(svgH));
+  svg.setAttribute('viewBox', `0 0 ${svgW} ${svgH}`);
+  svg.setAttribute('xmlns', SVG_NS);
+
+  // ── Top-half lines (y=0 → y=midY) ──
+  for (const e of row.topEdges) {
+    const x1 = laneX(e.fromLane);
+    const x2 = laneX(e.toLane);
+    svg.appendChild(makePath(x1, 0, x2, midY, e.color, e.fromLane === e.toLane));
+  }
+
+  // ── Bottom-half lines (y=midY → y=svgH) ──
+  for (const e of row.bottomEdges) {
+    const x1 = laneX(e.fromLane);
+    const x2 = laneX(e.toLane);
+    svg.appendChild(makePath(x1, midY, x2, svgH, e.color, e.fromLane === e.toLane));
+  }
+
+  // ── Commit node (circle) ──
+  const cx = laneX(row.lane);
+  const circle = document.createElementNS(SVG_NS, 'circle');
+  circle.setAttribute('cx', String(cx));
+  circle.setAttribute('cy', String(midY));
+  circle.setAttribute('r', String(NODE_R));
+  circle.setAttribute('fill', row.color);
+  circle.setAttribute('stroke', darken(row.color, 0.35));
+  circle.setAttribute('stroke-width', '1');
+  svg.appendChild(circle);
+
+  return svg;
+}
+
+function laneX(lane: number): number {
+  return lane * COL_W + COL_W / 2;
+}
+
+/**
+ * Draw a line from (x1, y1) to (x2, y2).
+ * Straight vertical lines use a simple `<line>` element.
+ * Diagonal lines use a cubic Bézier for a smooth curve.
+ */
+function makePath(x1: number, y1: number, x2: number, y2: number, color: string, straight: boolean): SVGElement {
+  if (straight || x1 === x2) {
+    const line = document.createElementNS(SVG_NS, 'line');
+    line.setAttribute('x1', String(x1));
+    line.setAttribute('y1', String(y1));
+    line.setAttribute('x2', String(x2));
+    line.setAttribute('y2', String(y2));
+    line.setAttribute('stroke', color);
+    line.setAttribute('stroke-width', String(STROKE_W));
+    return line;
+  }
+
+  // Cubic bezier: control points create a smooth S/C curve
+  // cp1 stays at x1 until midpoint, cp2 arrives at x2 from midpoint
+  const midY = (y1 + y2) / 2;
+  const d = `M ${x1},${y1} C ${x1},${midY} ${x2},${midY} ${x2},${y2}`;
+  const path = document.createElementNS(SVG_NS, 'path');
+  path.setAttribute('d', d);
+  path.setAttribute('fill', 'none');
+  path.setAttribute('stroke', color);
+  path.setAttribute('stroke-width', String(STROKE_W));
+  return path;
+}
+
+/** Darken a hex color by multiplying RGB channels by (1 - amount). */
+function darken(hex: string, amount: number): string {
+  const r = parseInt(hex.slice(1, 3), 16);
+  const g = parseInt(hex.slice(3, 5), 16);
+  const b = parseInt(hex.slice(5, 7), 16);
+  const scale = 1 - amount;
+  const toHex = (n: number): string => Math.round(n * scale).toString(16).padStart(2, '0');
+  return `#${toHex(r)}${toHex(g)}${toHex(b)}`;
+}
+
+// ─── Commit selection + detail pane ───────────────────────────────────────────
+
+function selectCommit(sha: string): void {
+  // Update selection state
+  selectedSha = sha;
+
+  // Update row highlight (re-query rendered rows)
+  for (const tr of tbodyEl.querySelectorAll<HTMLTableRowElement>('.commit-row')) {
+    tr.classList.toggle('selected', tr.dataset['sha'] === sha);
+  }
+
+  // Show loading in detail pane
+  detailPane.classList.add('visible');
+  detailPane.innerHTML = `<div class="detail-loading">Loading…</div>`;
+
+  // Ask extension for commit detail
+  vscode.postMessage({ type: 'selectCommit', sha });
+}
+
+function renderDetailContent(sha: string, row: GraphRow | undefined, rawDetail: string): void {
+  if (!row) {
+    detailPane.innerHTML = `<div class="detail-loading">Not found.</div>`;
+    return;
+  }
+
+  const header = el('div', 'detail-header');
+
+  const shaDiv = el('div', 'detail-sha');
+  shaDiv.textContent = sha;
+  header.appendChild(shaDiv);
+
+  const subjectDiv = el('div', 'detail-subject');
+  subjectDiv.textContent = row.subject;
+  header.appendChild(subjectDiv);
+
+  const metaDiv = el('div', 'detail-meta');
+  metaDiv.textContent = `${row.author} · ${formatDateLong(row.timestamp)}`;
+  header.appendChild(metaDiv);
+
+  const pre = el('pre', 'detail-body-pre') as HTMLPreElement;
+  // Show the full git show output, trimming the header lines already displayed
+  // (git show --stat --patch starts with commit/author/date/subject lines)
+  pre.textContent = rawDetail;
+
+  detailPane.replaceChildren(header, pre);
+}
+
+// ─── Load more ────────────────────────────────────────────────────────────────
+
+function loadMore(): void {
+  if (isLoading || !hasMore) return;
+  isLoading = true;
+  if (loadMoreBtn) {
+    loadMoreBtn.disabled = true;
+    loadMoreBtn.textContent = 'Loading…';
+  }
+  vscode.postMessage({ type: 'loadMore' });
+}
+
+function syncLoadMoreRow(): void {
+  if (!loadMoreRow) return;
+  loadMoreRow.style.display = hasMore ? '' : 'none';
+  if (loadMoreBtn) {
+    loadMoreBtn.disabled = false;
+    loadMoreBtn.textContent = 'Load more commits…';
+  }
+  // Update scroll container height to account for load-more row
+  scrollContainer.style.height = `${rows.length * ROW_H + (hasMore ? 32 : 0)}px`;
+}
+
+// ─── Detail pane resize ───────────────────────────────────────────────────────
+
+function setupResizeHandle(): void {
+  let startX = 0;
+  let startWidth = 0;
+  let dragging = false;
+
+  resizeHandle.addEventListener('mousedown', (e: MouseEvent) => {
+    dragging = true;
+    startX = e.clientX;
+    startWidth = detailPane.offsetWidth;
+    resizeHandle.classList.add('dragging');
+    e.preventDefault();
+  });
+
+  document.addEventListener('mousemove', (e: MouseEvent) => {
+    if (!dragging) return;
+    const delta = startX - e.clientX; // dragging left increases detail width
+    const newWidth = Math.max(200, Math.min(600, startWidth + delta));
+    detailPane.style.width = `${newWidth}px`;
+    document.documentElement.style.setProperty('--detail-width', `${newWidth}px`);
+  });
+
+  document.addEventListener('mouseup', () => {
+    if (!dragging) return;
+    dragging = false;
+    resizeHandle.classList.remove('dragging');
+  });
+}
+
+// ─── Helpers ──────────────────────────────────────────────────────────────────
+
+function el<K extends keyof HTMLElementTagNameMap>(
+  tag: K,
+  className: string,
+): HTMLElementTagNameMap[K] {
+  const e = document.createElement(tag);
+  if (className) e.className = className;
+  return e;
+}
+
+function formatDate(unixSec: number): string {
+  const d = new Date(unixSec * 1000);
+  const now = new Date();
+  const diffMs = now.getTime() - d.getTime();
+  const diffDays = Math.floor(diffMs / 86_400_000);
+
+  if (diffDays === 0) return 'today';
+  if (diffDays === 1) return 'yesterday';
+  if (diffDays < 7) return `${diffDays}d ago`;
+  if (diffDays < 30) return `${Math.floor(diffDays / 7)}w ago`;
+  if (diffDays < 365) return `${Math.floor(diffDays / 30)}mo ago`;
+  return `${Math.floor(diffDays / 365)}y ago`;
+}
+
+function formatDateLong(unixSec: number): string {
+  return new Date(unixSec * 1000).toLocaleString();
+}
+
+function updateCountLabel(): void {
+  const suffix = hasMore ? '+' : '';
+  commitCountEl.textContent = `${rows.length}${suffix} commits`;
+}

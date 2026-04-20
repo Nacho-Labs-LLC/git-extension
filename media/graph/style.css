@@ -1,0 +1,363 @@
+/* ── Reset / base ─────────────────────────────────────────────────────────── */
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+}
+
+:root {
+  --row-height: 28px;
+  --col-width: 20px;
+  --font-mono: var(--vscode-editor-font-family, 'Courier New', monospace);
+  --font-ui: var(--vscode-font-family, system-ui, sans-serif);
+  --font-size: var(--vscode-font-size, 13px);
+  --color-fg: var(--vscode-foreground, #cccccc);
+  --color-bg: var(--vscode-editor-background, #1e1e1e);
+  --color-bg-hover: var(--vscode-list-hoverBackground, rgba(255,255,255,0.07));
+  --color-bg-selected: var(--vscode-list-activeSelectionBackground, #094771);
+  --color-fg-selected: var(--vscode-list-activeSelectionForeground, #ffffff);
+  --color-border: var(--vscode-panel-border, rgba(128,128,128,0.35));
+  --color-sha: var(--vscode-textPreformat-foreground, #9cdcfe);
+  --color-author: var(--vscode-gitDecoration-untrackedResourceForeground, #73c991);
+  --color-date: var(--vscode-descriptionForeground, #6a9955);
+  --detail-width: 340px;
+}
+
+html,
+body {
+  height: 100%;
+  overflow: hidden;
+  background: var(--color-bg);
+  color: var(--color-fg);
+  font-family: var(--font-ui);
+  font-size: var(--font-size);
+}
+
+/* ── App shell ────────────────────────────────────────────────────────────── */
+#app {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+}
+
+.loading-indicator {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 100%;
+  opacity: 0.6;
+}
+
+/* ── Header ───────────────────────────────────────────────────────────────── */
+#graph-header {
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  padding: 4px 8px;
+  border-bottom: 1px solid var(--color-border);
+  gap: 8px;
+  font-weight: 600;
+}
+
+#repo-name {
+  flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+#commit-count {
+  font-weight: normal;
+  opacity: 0.6;
+  font-size: 0.85em;
+}
+
+/* ── Main layout ──────────────────────────────────────────────────────────── */
+#graph-body {
+  display: flex;
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+}
+
+/* ── Graph pane (left, scrollable) ───────────────────────────────────────── */
+#graph-pane {
+  flex: 1;
+  min-width: 0;
+  overflow: auto;
+  position: relative;
+}
+
+#graph-pane::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+#graph-pane::-webkit-scrollbar-track {
+  background: transparent;
+}
+#graph-pane::-webkit-scrollbar-thumb {
+  background: rgba(128, 128, 128, 0.4);
+  border-radius: 4px;
+}
+#graph-pane::-webkit-scrollbar-thumb:hover {
+  background: rgba(128, 128, 128, 0.65);
+}
+
+/* Virtual scroll container */
+#graph-scroll-container {
+  position: relative;
+}
+
+/* ── Table ────────────────────────────────────────────────────────────────── */
+#commit-table {
+  width: 100%;
+  border-collapse: collapse;
+  table-layout: fixed;
+}
+
+#commit-table colgroup .col-graph {
+  width: auto;
+}
+#commit-table colgroup .col-refs {
+  width: 180px;
+}
+#commit-table colgroup .col-subject {
+  width: auto;
+}
+#commit-table colgroup .col-author {
+  width: 130px;
+}
+#commit-table colgroup .col-date {
+  width: 100px;
+}
+
+.commit-row {
+  height: var(--row-height);
+  cursor: pointer;
+  user-select: none;
+}
+
+.commit-row:hover td {
+  background: var(--color-bg-hover);
+}
+
+.commit-row.selected td {
+  background: var(--color-bg-selected);
+  color: var(--color-fg-selected);
+}
+
+.commit-row td {
+  height: var(--row-height);
+  padding: 0 4px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  vertical-align: middle;
+  border-bottom: 1px solid transparent;
+}
+
+/* Graph SVG cell */
+.td-graph {
+  padding: 0;
+  vertical-align: top;
+}
+
+.td-graph svg {
+  display: block;
+}
+
+/* SHA */
+.td-sha {
+  font-family: var(--font-mono);
+  font-size: 0.85em;
+  color: var(--color-sha);
+  width: 62px;
+  flex-shrink: 0;
+}
+.commit-row.selected .td-sha {
+  color: var(--color-fg-selected);
+}
+
+/* Subject */
+.td-subject {
+  max-width: 0; /* lets text-overflow work in table-layout:fixed context */
+}
+
+/* Author */
+.td-author {
+  color: var(--color-author);
+  font-size: 0.9em;
+}
+.commit-row.selected .td-author {
+  color: var(--color-fg-selected);
+}
+
+/* Date */
+.td-date {
+  color: var(--color-date);
+  font-size: 0.85em;
+  text-align: right;
+  padding-right: 8px;
+}
+.commit-row.selected .td-date {
+  color: var(--color-fg-selected);
+}
+
+/* ── Ref labels (branch / tag chips) ─────────────────────────────────────── */
+.td-refs {
+  padding: 0 4px;
+}
+
+.refs-container {
+  display: flex;
+  flex-wrap: nowrap;
+  gap: 3px;
+  align-items: center;
+  overflow: hidden;
+  max-width: 100%;
+}
+
+.ref-label {
+  display: inline-flex;
+  align-items: center;
+  padding: 0 5px;
+  border-radius: 3px;
+  font-size: 0.78em;
+  white-space: nowrap;
+  flex-shrink: 0;
+  max-width: 120px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-weight: 600;
+}
+
+.ref-label.branch {
+  background: rgba(87, 199, 255, 0.2);
+  color: #57c7ff;
+  border: 1px solid rgba(87, 199, 255, 0.4);
+}
+
+.ref-label.branch.head {
+  background: rgba(90, 247, 142, 0.2);
+  color: #5af78e;
+  border: 1px solid rgba(90, 247, 142, 0.4);
+}
+
+.ref-label.remoteBranch {
+  background: rgba(255, 159, 67, 0.15);
+  color: #ff9f43;
+  border: 1px solid rgba(255, 159, 67, 0.3);
+}
+
+.ref-label.tag {
+  background: rgba(243, 249, 157, 0.15);
+  color: #f3f99d;
+  border: 1px solid rgba(243, 249, 157, 0.3);
+}
+
+.commit-row.selected .ref-label {
+  opacity: 0.9;
+}
+
+/* ── Load-more button ─────────────────────────────────────────────────────── */
+#load-more-row td {
+  text-align: center;
+  padding: 6px;
+}
+
+#load-more-btn {
+  background: none;
+  border: 1px solid var(--color-border);
+  color: var(--color-fg);
+  padding: 3px 12px;
+  border-radius: 3px;
+  cursor: pointer;
+  font-size: 0.9em;
+}
+#load-more-btn:hover {
+  background: var(--color-bg-hover);
+}
+#load-more-btn:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+/* ── Detail pane (right) ──────────────────────────────────────────────────── */
+#detail-pane {
+  flex-shrink: 0;
+  width: var(--detail-width);
+  border-left: 1px solid var(--color-border);
+  overflow-y: auto;
+  display: none;
+  flex-direction: column;
+}
+
+#detail-pane.visible {
+  display: flex;
+}
+
+#detail-pane::-webkit-scrollbar {
+  width: 6px;
+}
+#detail-pane::-webkit-scrollbar-thumb {
+  background: rgba(128,128,128,0.4);
+  border-radius: 3px;
+}
+
+.detail-header {
+  padding: 8px 10px 6px;
+  border-bottom: 1px solid var(--color-border);
+  flex-shrink: 0;
+}
+
+.detail-sha {
+  font-family: var(--font-mono);
+  font-size: 0.85em;
+  color: var(--color-sha);
+  margin-bottom: 2px;
+}
+
+.detail-subject {
+  font-weight: 600;
+  word-break: break-word;
+  margin-bottom: 4px;
+}
+
+.detail-meta {
+  font-size: 0.85em;
+  color: var(--color-author);
+}
+
+.detail-body-pre {
+  padding: 8px 10px;
+  font-family: var(--font-mono);
+  font-size: 0.82em;
+  line-height: 1.5;
+  white-space: pre-wrap;
+  word-break: break-all;
+  overflow-x: auto;
+  flex: 1;
+  color: var(--color-fg);
+  opacity: 0.85;
+}
+
+.detail-loading {
+  padding: 16px;
+  text-align: center;
+  opacity: 0.5;
+}
+
+/* ── Resize handle ────────────────────────────────────────────────────────── */
+#resize-handle {
+  width: 4px;
+  cursor: col-resize;
+  background: transparent;
+  flex-shrink: 0;
+  transition: background 0.15s;
+}
+#resize-handle:hover,
+#resize-handle.dragging {
+  background: var(--vscode-focusBorder, #007fd4);
+}
