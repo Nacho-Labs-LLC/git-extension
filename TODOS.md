@@ -5,8 +5,6 @@
 
 ## Ready
 - [ ] **T-002** [P1] CI pipeline (GitHub Actions) → [task](.agents/tasks/T-002-ci-pipeline.md)
-- [ ] **T-004** [P1] Git blame parser → [task](.agents/tasks/T-004-git-blame-parser.md)
-- [ ] **T-005** [P1] Git log parser → [task](.agents/tasks/T-005-git-log-parser.md)
 
 ## Backlog
 - [ ] **T-006** [P1] Blame cache + file watcher → [task](.agents/tasks/T-006-blame-cache-watcher.md)
@@ -29,6 +27,8 @@
 ## Done
 - [x] **T-001** [P1] Scaffold VS Code extension → [task](.agents/tasks/T-001-scaffold-vscode-extension.md)
 - [x] **T-003** [P1] Testing framework setup → [task](.agents/tasks/T-003-testing-framework.md)
+- [x] **T-004** [P1] Git blame parser → [task](.agents/tasks/T-004-git-blame-parser.md)
+- [x] **T-005** [P1] Git log parser → [task](.agents/tasks/T-005-git-log-parser.md)
 - [x] **T-007** [P1] Repository resolver → [task](.agents/tasks/T-007-repository-resolver.md)
 - [x] **T-011** [P1] Blame commands & keybindings → [task](.agents/tasks/T-011-blame-commands.md)
 - [x] **T-021** [P2] JetBrains plugin scaffold (Kotlin) → [task](.agents/tasks/T-021-jetbrains-scaffold.md)
