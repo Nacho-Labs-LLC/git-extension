@@ -1,7 +1,7 @@
 ---
 id: T-004
 title: Git blame parser
-status: ready
+status: done
 priority: P1
 created: 2026-04-19
 depends_on:
@@ -25,12 +25,12 @@ TypeScript module that runs `git blame --porcelain` on a file and returns struct
 
 ## Acceptance Criteria
 
-- [ ] Returns correct author/sha/summary for each line of a fixture file
-- [ ] Returns empty array for untracked files (no throw)
-- [ ] Returns empty array for binary files (no throw)
-- [ ] No shell injection possible — file path passed as argument, never interpolated
-- [ ] Unit tested against the fixture git repo from T-003
-- [ ] Exported type: `BlameEntry { line: number, sha: string, author: string, email: string, timestamp: number, summary: string, isUncommitted: boolean }`
+- [x] Returns correct author/sha/summary for each line of a fixture file
+- [x] Returns empty array for untracked files (no throw)
+- [x] Returns empty array for binary files (no throw)
+- [x] No shell injection possible — file path passed as argument, never interpolated
+- [x] Unit tested against the fixture git repo from T-003
+- [x] Exported type: `BlameEntry { line: number, sha: string, author: string, email: string, timestamp: number, summary: string, isUncommitted: boolean }`
 
 ## Implementation Plan
 
