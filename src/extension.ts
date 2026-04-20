@@ -1,5 +1,7 @@
 import * as vscode from 'vscode';
 import { registerBlameCommands } from './commands/blameCommands';
+import { blameCache } from './git/cache';
+import { resolveRepo } from './git/repo';
 
 /**
  * Extension entry point. Called the first time an activation event fires.
@@ -22,6 +24,23 @@ export function activate(context: vscode.ExtensionContext): void {
   // they land.
   registerBlameCommands(context);
 
+  // T-006: wire blame cache watchers.
+  //
+  // On every file save:
+  //   1. Drop the saved file's cache entry (next get() will re-blame).
+  //   2. Schedule a debounced HEAD re-check. If HEAD has moved since the last
+  //      check (commit, rebase, checkout, …), all cache entries are flushed.
+  context.subscriptions.push(
+    vscode.workspace.onDidSaveTextDocument((doc) => {
+      const repoRoot = resolveRepo(doc.uri);
+      if (repoRoot) {
+        blameCache.onDidSave(repoRoot, doc.uri.fsPath);
+      }
+    }),
+    // Ensure pending debounce timers are cancelled when the extension shuts down.
+    { dispose: () => blameCache.dispose() },
+  );
+
   console.log('[git-extension] activated');
 }
 
@@ -31,5 +50,5 @@ export function activate(context: vscode.ExtensionContext): void {
  * resources that live outside that lifecycle here.
  */
 export function deactivate(): void {
-  // Intentionally empty.
+  // Intentionally empty — blameCache.dispose() runs via context.subscriptions.
 }
