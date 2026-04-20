@@ -59,3 +59,9 @@ T-001 (scaffold) → T-003 (testing) → T-007 (repo resolver)
 - Every `registerX` disposable goes into `context.subscriptions`
 - No EDT blocking in JetBrains code — always background thread
 - pnpm only (no npm/yarn)
+
+<!-- Faber:MCP -->
+## Faber Integration
+
+You have MCP tools provided by the Faber IDE. IMPORTANT: Call the `get_instructions` MCP tool FIRST before doing any work. It provides your session-specific workflow, available tools, and task context.
+<!-- /Faber:MCP -->

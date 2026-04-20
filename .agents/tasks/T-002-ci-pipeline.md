@@ -1,7 +1,7 @@
 ---
 id: T-002
 title: CI pipeline (GitHub Actions)
-status: ready
+status: done
 priority: P1
 created: 2026-04-19
 depends_on:

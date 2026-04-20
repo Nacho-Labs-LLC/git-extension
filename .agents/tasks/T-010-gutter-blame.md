@@ -1,7 +1,7 @@
 ---
 id: T-010
 title: Gutter blame (all lines)
-status: backlog
+status: ready
 priority: P2
 created: 2026-04-19
 depends_on:
@@ -10,6 +10,8 @@ depends_on:
 labels:
 - blame
 - ui
+task_type: null
+epic_id: null
 agent: null
 model: null
 branch: feat/T-010-gutter-blame

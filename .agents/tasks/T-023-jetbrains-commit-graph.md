@@ -1,7 +1,7 @@
 ---
 id: T-023
 title: JetBrains commit graph tool window
-status: backlog
+status: ready
 priority: P3
 created: 2026-04-19
 depends_on:
@@ -9,6 +9,8 @@ depends_on:
 labels:
 - jetbrains
 - commit-graph
+task_type: null
+epic_id: null
 agent: null
 model: null
 branch: feat/T-023-jetbrains-commit-graph

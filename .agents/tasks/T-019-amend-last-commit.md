@@ -1,7 +1,7 @@
 ---
 id: T-019
 title: Amend last commit
-status: backlog
+status: ready
 priority: P2
 created: 2026-04-19
 depends_on:
@@ -9,6 +9,8 @@ depends_on:
 labels:
 - git-ops
 - squash-amend
+task_type: null
+epic_id: null
 agent: null
 model: null
 branch: feat/T-019-amend-last-commit

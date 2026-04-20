@@ -1,7 +1,7 @@
 ---
 id: T-013
 title: Commit graph — context menu operations
-status: backlog
+status: ready
 priority: P2
 created: 2026-04-19
 depends_on:
@@ -9,6 +9,8 @@ depends_on:
 labels:
 - commit-graph
 - git-ops
+task_type: null
+epic_id: null
 agent: null
 model: null
 branch: feat/T-013-commit-graph-context-menu

@@ -36,9 +36,24 @@
       "WebFetch(domain:code.visualstudio.com)",
       "WebFetch(domain:github.com)",
       "WebFetch(domain:git-scm.com)",
-      "WebFetch(domain:plugins.jetbrains.com)"
+      "WebFetch(domain:plugins.jetbrains.com)",
+      "Bash(git merge *)",
+      "Bash(awk '{print $2}')",
+      "mcp__faber__get_instructions",
+      "mcp__faber__report_status",
+      "mcp__faber__report_progress",
+      "mcp__faber__update_task_plan",
+      "mcp__faber__report_researched",
+      "Bash(git -C fixtures/repo.git log --oneline --all)",
+      "Bash(git -C fixtures/repo.git show HEAD --stat --name-only)",
+      "mcp__faber__update_task",
+      "mcp__faber__report_files_changed"
     ]
   },
+  "enableAllProjectMcpServers": true,
+  "enabledMcpjsonServers": [
+    "faber"
+  ],
   "systemPromptAppendix": "Git extension project: free VS Code extension replacing GitLens (paywalled) and Git Graph (abandoned). Features: inline blame, commit graph, file history, worktrees, squash/amend — all free. Stack: TypeScript, VS Code Extension API, ESBuild, pnpm, Mocha. JetBrains port in Kotlin (Gradle, IntelliJ Platform SDK). Tasks in .agents/tasks/ (Faber format). Critical path: T-001 → T-003 → T-007 → T-004/T-005 → T-006 → T-008 onward.",
   "customPrompts": {
     "pickup": {

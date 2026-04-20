@@ -1,7 +1,7 @@
 ---
 id: T-014
 title: Commit graph — search & filter
-status: backlog
+status: ready
 priority: P2
 created: 2026-04-19
 depends_on:
@@ -9,6 +9,8 @@ depends_on:
 labels:
 - commit-graph
 - ui
+task_type: null
+epic_id: null
 agent: null
 model: null
 branch: feat/T-014-commit-graph-search

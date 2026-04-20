@@ -25,7 +25,12 @@
     "trustModePolicy": "normal",
     "defaultPolicy": "ask",
     "permissionTimeout": 120,
-    "rules": []
+    "rules": [
+      {
+        "capability": "Always Allow",
+        "action": "auto_approve"
+      }
+    ]
   },
   "queue": {
     "autoPush": false,

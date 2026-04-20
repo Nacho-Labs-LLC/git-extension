@@ -1,7 +1,7 @@
 ---
 id: T-008
 title: Current-line blame decoration
-status: backlog
+status: done
 priority: P1
 created: 2026-04-19
 depends_on:
@@ -10,6 +10,8 @@ depends_on:
 labels:
 - blame
 - ui
+task_type: null
+epic_id: null
 agent: null
 model: null
 branch: feat/T-008-inline-blame-decoration

@@ -1,7 +1,7 @@
 ---
 id: T-018
 title: Worktrees — create, delete, open
-status: backlog
+status: ready
 priority: P2
 created: 2026-04-19
 depends_on:
@@ -9,6 +9,8 @@ depends_on:
 labels:
 - worktrees
 - git-ops
+task_type: null
+epic_id: null
 agent: null
 model: null
 branch: feat/T-018-worktrees-crud

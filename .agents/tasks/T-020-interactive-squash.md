@@ -1,7 +1,7 @@
 ---
 id: T-020
 title: Interactive squash UI
-status: backlog
+status: ready
 priority: P3
 created: 2026-04-19
 depends_on:
@@ -10,6 +10,8 @@ depends_on:
 labels:
 - git-ops
 - squash-amend
+task_type: null
+epic_id: null
 agent: null
 model: null
 branch: feat/T-020-interactive-squash

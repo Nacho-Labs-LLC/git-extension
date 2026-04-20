@@ -1,7 +1,7 @@
 ---
 id: T-012
 title: Commit graph webview panel
-status: backlog
+status: done
 priority: P1
 created: 2026-04-19
 depends_on:
@@ -10,6 +10,8 @@ depends_on:
 labels:
 - commit-graph
 - ui
+task_type: null
+epic_id: null
 agent: null
 model: null
 branch: feat/T-012-commit-graph-webview

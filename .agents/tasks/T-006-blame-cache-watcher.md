@@ -1,7 +1,7 @@
 ---
 id: T-006
 title: Blame cache + file watcher
-status: backlog
+status: done
 priority: P1
 created: 2026-04-19
 depends_on:
@@ -10,6 +10,8 @@ depends_on:
 labels:
 - git-data
 - performance
+task_type: null
+epic_id: null
 agent: null
 model: null
 branch: feat/T-006-blame-cache-watcher
