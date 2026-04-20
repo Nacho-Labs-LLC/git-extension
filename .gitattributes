@@ -1,0 +1,17 @@
+# Keep git's internal metadata LF-only even on Windows. Without this, Windows
+# autocrlf converts HEAD / packed-refs / config to CRLF on checkout and git
+# then fails to parse them (see T-003 fixture).
+fixtures/**/HEAD        -text eol=lf
+fixtures/**/packed-refs -text eol=lf
+fixtures/**/config      -text eol=lf
+fixtures/**/description -text eol=lf
+fixtures/**/info/**     -text eol=lf
+fixtures/**/hooks/**    -text eol=lf
+fixtures/**/refs/**     -text eol=lf
+# Loose object blobs: never touch them.
+fixtures/**/objects/**  binary
+
+# Shell scripts stay LF.
+*.sh text eol=lf
+# Windows batch stays CRLF.
+*.bat text eol=crlf
