@@ -13,7 +13,11 @@
 
 import * as path from 'path';
 import * as vscode from 'vscode';
-import { gitBlameLineSha, gitRevParse } from '../git/gitBlameSha';
+import { gitBlameLineSha } from '../git/gitBlameSha';
+import {
+  makeGitFileUri,
+  openCommitDiff as openCommitDiffHelper,
+} from '../git/virtualDocumentProvider';
 
 // ---------------------------------------------------------------------------
 // vscode.git API shape — minimal subset we consume. Typed locally so we don't
@@ -25,9 +29,7 @@ interface GitRepository {
 }
 
 interface GitApiV1 {
-  readonly repositories: readonly GitRepository[];
   getRepository(uri: vscode.Uri): GitRepository | null;
-  toGitUri(uri: vscode.Uri, ref: string): vscode.Uri;
 }
 
 interface GitExtensionApi {
@@ -163,10 +165,6 @@ export class BlameCommandsController implements vscode.Disposable {
     if (!repo) {
       return;
     }
-    const api = await getGitApi();
-    if (!api) {
-      return;
-    }
     try {
       const sha = await gitBlameLineSha(
         repo.rootUri.fsPath,
@@ -179,11 +177,9 @@ export class BlameCommandsController implements vscode.Disposable {
         );
         return;
       }
-      const parentSha = await gitRevParse(repo.rootUri.fsPath, `${sha}^`);
-      const before = api.toGitUri(active.uri, parentSha ?? sha);
-      const after = api.toGitUri(active.uri, sha);
-      const title = `${path.basename(active.uri.fsPath)} (${sha.slice(0, 7)})`;
-      await vscode.commands.executeCommand('vscode.diff', before, after, title);
+      // T-016: delegate to the virtual document provider's diff helper,
+      // which uses the `gitfile:` scheme instead of the vscode.git `git:` scheme.
+      await openCommitDiffHelper(repo.rootUri.fsPath, sha, active.uri.fsPath);
     } catch (err) {
       void vscode.window.showInformationMessage(
         `Git: open commit diff failed (${describeError(err)}).`,
@@ -200,10 +196,6 @@ export class BlameCommandsController implements vscode.Disposable {
     if (!repo) {
       return;
     }
-    const api = await getGitApi();
-    if (!api) {
-      return;
-    }
     try {
       const sha = await gitBlameLineSha(
         repo.rootUri.fsPath,
@@ -216,7 +208,9 @@ export class BlameCommandsController implements vscode.Disposable {
         );
         return;
       }
-      const virtualUri = api.toGitUri(active.uri, sha);
+      // T-016: build a `gitfile:` URI via the virtual document provider.
+      const relPath = path.relative(repo.rootUri.fsPath, active.uri.fsPath);
+      const virtualUri = makeGitFileUri(repo.rootUri.fsPath, sha, relPath);
       const doc = await vscode.workspace.openTextDocument(virtualUri);
       await vscode.window.showTextDocument(doc, { preview: true });
     } catch (err) {

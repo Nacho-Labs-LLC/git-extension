@@ -4,6 +4,7 @@ import { blameCache } from './git/cache';
 import { InlineBlameDecoration } from './blame/inlineDecoration';
 import { CommitGraphPanel } from './graph/panel';
 import { resolveRepo } from './git/repo';
+import { GitFileProvider } from './git/virtualDocumentProvider';
 
 /**
  * Extension entry point. Called the first time an activation event fires.
@@ -84,6 +85,13 @@ export function activate(context: vscode.ExtensionContext): void {
   );
 
   context.subscriptions.push(graphCmd);
+
+  // T-016: virtual document provider for the `gitfile:` URI scheme.
+  // Serves file content at any git commit as a read-only document.
+  // Used by file history (T-015), hover card (T-009), and commit diff views (T-013).
+  context.subscriptions.push(
+    vscode.workspace.registerTextDocumentContentProvider('gitfile', new GitFileProvider()),
+  );
 
   console.log('[git-extension] activated');
 }
