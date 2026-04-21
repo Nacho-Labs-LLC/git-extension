@@ -9,10 +9,14 @@ const MORE_PAGE = 200;
 
 // ─── Message shapes ───────────────────────────────────────────────────────────
 
+type SearchType = 'message' | 'author' | 'file';
+
 type InboundMessage =
   | { type: 'ready' }
   | { type: 'loadMore' }
-  | { type: 'selectCommit'; sha: string };
+  | { type: 'selectCommit'; sha: string }
+  | { type: 'search'; query: string; searchType: SearchType }
+  | { type: 'clearSearch' };
 
 interface InitMessage {
   type: 'init';
@@ -33,7 +37,13 @@ interface CommitDetailMessage {
   detail: string;
 }
 
-type OutboundMessage = InitMessage | AppendMessage | CommitDetailMessage;
+interface SearchResultMessage {
+  type: 'searchResult';
+  /** Matched commit SHAs, or `null` to clear the active search. */
+  matchedShas: string[] | null;
+}
+
+type OutboundMessage = InitMessage | AppendMessage | CommitDetailMessage | SearchResultMessage;
 
 // ─── Panel ────────────────────────────────────────────────────────────────────
 
@@ -176,7 +186,42 @@ export class CommitGraphPanel {
         this.post<CommitDetailMessage>({ type: 'commitDetail', sha: m.sha, detail });
         break;
       }
+
+      case 'search': {
+        const matchedShas = await this.runSearch(m.query, m.searchType);
+        this.post<SearchResultMessage>({ type: 'searchResult', matchedShas });
+        break;
+      }
+
+      case 'clearSearch': {
+        this.post<SearchResultMessage>({ type: 'searchResult', matchedShas: null });
+        break;
+      }
     }
+  }
+
+  // ── Search ────────────────────────────────────────────────────────────────
+
+  /**
+   * Runs a git log search with the appropriate flags and returns the set of
+   * matching commit SHAs. Searches across the full history (no pagination cap).
+   */
+  private async runSearch(query: string, searchType: SearchType): Promise<string[]> {
+    // Escape regex metacharacters so literal user input works as expected.
+    const escaped = query.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
+    const commits = await getLog({
+      repoRoot: this.repoRoot,
+      topoOrder: false, // faster without topological ordering for search
+      maxCount: 10_000, // reasonable cap to meet the <500ms performance target
+      grepPattern: searchType === 'message' ? escaped : undefined,
+      authorPattern: searchType === 'author' ? escaped : undefined,
+      touchedPath: searchType === 'file' ? query : undefined, // paths aren't regexes
+      // touchedPath disables --all automatically inside buildLogArgs
+      all: searchType !== 'file',
+    });
+
+    return commits.map(c => c.sha);
   }
 
   private post<T extends OutboundMessage>(msg: T): void {

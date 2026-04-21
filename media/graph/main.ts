@@ -23,10 +23,13 @@ interface GraphRow {
   topEdges: Connection[]; bottomEdges: Connection[]; width: number;
 }
 
+type SearchType = 'message' | 'author' | 'sha' | 'file';
+
 type InboundMsg =
   | { type: 'init'; rows: GraphRow[]; repoName: string; hasMore: boolean }
   | { type: 'append'; rows: GraphRow[]; hasMore: boolean }
-  | { type: 'commitDetail'; sha: string; detail: string };
+  | { type: 'commitDetail'; sha: string; detail: string }
+  | { type: 'searchResult'; matchedShas: string[] | null };
 
 // ─── Constants ────────────────────────────────────────────────────────────────
 
@@ -47,6 +50,11 @@ let selectedSha: string | null = null;
 let visibleStart = 0;
 let visibleEnd = 0;
 
+// Search
+/** null = no active search; Set = active search (may be empty = 0 results). */
+let searchMatchedShas: Set<string> | null = null;
+let searchDebounceTimer: ReturnType<typeof setTimeout> | undefined;
+
 // ─── DOM refs ─────────────────────────────────────────────────────────────────
 
 let graphPane: HTMLElement;
@@ -59,6 +67,12 @@ let commitCountEl: HTMLElement;
 let loadMoreRow: HTMLTableRowElement;
 let loadMoreBtn: HTMLButtonElement;
 let resizeHandle: HTMLElement;
+
+// Search UI
+let searchInput: HTMLInputElement;
+let searchTypeSelect: HTMLSelectElement;
+let searchClearBtn: HTMLButtonElement;
+let noResultsEl: HTMLElement;
 
 // ─── Entry point ──────────────────────────────────────────────────────────────
 
@@ -73,6 +87,9 @@ window.addEventListener('message', (event: MessageEvent<InboundMsg>) => {
       break;
     case 'commitDetail':
       handleCommitDetail(msg);
+      break;
+    case 'searchResult':
+      handleSearchResult(msg);
       break;
   }
 });
@@ -114,6 +131,47 @@ function handleCommitDetail(msg: { sha: string; detail: string }): void {
   renderDetailContent(msg.sha, row, msg.detail);
 }
 
+function handleSearchResult(msg: { matchedShas: string[] | null }): void {
+  applySearchHighlight(
+    msg.matchedShas === null ? null : new Set(msg.matchedShas),
+  );
+}
+
+// ─── Search ───────────────────────────────────────────────────────────────────
+
+function dispatchSearch(query: string, searchType: SearchType): void {
+  if (searchType === 'sha') {
+    // Client-side prefix match against loaded commits — no round-trip needed.
+    const lower = query.toLowerCase();
+    const matched = new Set(
+      rows
+        .filter(r => r.sha.toLowerCase().startsWith(lower))
+        .map(r => r.sha),
+    );
+    applySearchHighlight(matched);
+  } else {
+    // Server-side: extension runs git log with appropriate flags.
+    vscode.postMessage({ type: 'search', query, searchType });
+  }
+}
+
+function dispatchClearSearch(): void {
+  applySearchHighlight(null);
+  vscode.postMessage({ type: 'clearSearch' });
+}
+
+function applySearchHighlight(matched: Set<string> | null): void {
+  searchMatchedShas = matched;
+
+  // Show / hide no-results state
+  noResultsEl.style.display = (matched !== null && matched.size === 0) ? '' : 'none';
+
+  // Force a full re-render so highlight classes are applied fresh
+  visibleStart = 0;
+  visibleEnd = 0;
+  renderVisible();
+}
+
 // ─── Shell construction ───────────────────────────────────────────────────────
 
 function buildShell(): void {
@@ -127,7 +185,37 @@ function buildShell(): void {
   repoNameEl.id = 'repo-name';
   commitCountEl = el('span', '');
   commitCountEl.id = 'commit-count';
-  header.append(repoNameEl, commitCountEl);
+
+  // Search bar
+  const searchContainer = el('div', 'search-container');
+
+  searchTypeSelect = document.createElement('select');
+  searchTypeSelect.id = 'search-type';
+  searchTypeSelect.title = 'Search type';
+  (['message', 'author', 'sha', 'file'] as SearchType[]).forEach(type => {
+    const opt = document.createElement('option');
+    opt.value = type;
+    opt.textContent = type.charAt(0).toUpperCase() + type.slice(1);
+    searchTypeSelect.appendChild(opt);
+  });
+
+  searchInput = document.createElement('input');
+  searchInput.type = 'text';
+  searchInput.id = 'search-input';
+  searchInput.className = 'search-input';
+  searchInput.placeholder = 'Search commits…';
+  searchInput.setAttribute('autocomplete', 'off');
+  searchInput.setAttribute('spellcheck', 'false');
+
+  searchClearBtn = document.createElement('button');
+  searchClearBtn.id = 'search-clear-btn';
+  searchClearBtn.className = 'search-clear-btn';
+  searchClearBtn.textContent = '×';
+  searchClearBtn.title = 'Clear search';
+  searchClearBtn.style.display = 'none';
+
+  searchContainer.append(searchTypeSelect, searchInput, searchClearBtn);
+  header.append(repoNameEl, commitCountEl, searchContainer);
   app.appendChild(header);
 
   // Body
@@ -170,6 +258,45 @@ function buildShell(): void {
 
   scrollContainer.appendChild(commitTable);
   graphPane.appendChild(scrollContainer);
+
+  // "No results" overlay shown when search has 0 matches
+  noResultsEl = el('div', '');
+  noResultsEl.id = 'no-results';
+  noResultsEl.textContent = 'No commits match your search.';
+  noResultsEl.style.display = 'none';
+  graphPane.appendChild(noResultsEl);
+
+  // ── Search event listeners ────────────────────────────────────────────────
+
+  searchInput.addEventListener('input', () => {
+    const query = searchInput.value.trim();
+    searchClearBtn.style.display = query ? '' : 'none';
+
+    clearTimeout(searchDebounceTimer);
+    if (!query) {
+      dispatchClearSearch();
+      return;
+    }
+
+    searchDebounceTimer = setTimeout(() => {
+      dispatchSearch(query, searchTypeSelect.value as SearchType);
+    }, 300);
+  });
+
+  searchClearBtn.addEventListener('click', () => {
+    searchInput.value = '';
+    searchClearBtn.style.display = 'none';
+    clearTimeout(searchDebounceTimer);
+    dispatchClearSearch();
+  });
+
+  // Re-run the current search when the type selector changes
+  searchTypeSelect.addEventListener('change', () => {
+    const query = searchInput.value.trim();
+    if (!query) return;
+    clearTimeout(searchDebounceTimer);
+    dispatchSearch(query, searchTypeSelect.value as SearchType);
+  });
 
   // Resize handle
   resizeHandle = el('div', '');
@@ -257,6 +384,9 @@ function buildRow(row: GraphRow, _index: number): HTMLTableRowElement {
   const tr = document.createElement('tr');
   tr.className = 'commit-row';
   if (row.sha === selectedSha) tr.classList.add('selected');
+  if (searchMatchedShas !== null) {
+    tr.classList.add(searchMatchedShas.has(row.sha) ? 'search-match' : 'search-dim');
+  }
   tr.dataset['sha'] = row.sha;
   tr.addEventListener('click', () => selectCommit(row.sha));
 

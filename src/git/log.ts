@@ -27,6 +27,16 @@ export interface LogOptions {
   all?: boolean;
   /** Pass `--topo-order` for consistent topological ordering (used by the commit graph). */
   topoOrder?: boolean;
+  /** Filter commits whose message matches this pattern (`--grep=<pattern> -i`). */
+  grepPattern?: string;
+  /** Filter commits by author matching this pattern (`--author=<pattern> -i`). */
+  authorPattern?: string;
+  /**
+   * Filter commits that touch this file path (appended as `-- <path>`).
+   * When set, `--all` is NOT applied — file-path filtering does not work well
+   * with `--all` across all branches.
+   */
+  touchedPath?: string;
 }
 
 export interface FileLogOptions extends LogOptions {
@@ -35,10 +45,15 @@ export interface FileLogOptions extends LogOptions {
 
 function buildLogArgs(options: LogOptions): string[] {
   const args: string[] = [`--format=${LOG_FORMAT}`];
-  if (options.all) args.push('--all');
+  // --all doesn't work well with file-path filter (-- <path>), so skip it when touchedPath is set
+  if (options.all && !options.touchedPath) args.push('--all');
   if (options.topoOrder) args.push('--topo-order');
   if (options.maxCount !== undefined) args.push(`--max-count=${options.maxCount}`);
   if (options.skip !== undefined) args.push(`--skip=${options.skip}`);
+  if (options.grepPattern) args.push(`--grep=${options.grepPattern}`, '-i');
+  if (options.authorPattern) args.push(`--author=${options.authorPattern}`, '-i');
+  // File path filter must come last, after a `--` separator
+  if (options.touchedPath) args.push('--', options.touchedPath);
   return args;
 }
 
