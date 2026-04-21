@@ -29,7 +29,11 @@ type InboundMsg =
   | { type: 'init'; rows: GraphRow[]; repoName: string; hasMore: boolean }
   | { type: 'append'; rows: GraphRow[]; hasMore: boolean }
   | { type: 'commitDetail'; sha: string; detail: string }
-  | { type: 'searchResult'; matchedShas: string[] | null };
+  | { type: 'searchResult'; matchedShas: string[] | null }
+  | { type: 'squashStart' }
+  | { type: 'squashDone' }
+  | { type: 'squashCancelled' }
+  | { type: 'squashError'; message: string };
 
 // ─── Constants ────────────────────────────────────────────────────────────────
 
@@ -44,7 +48,17 @@ const BUFFER_ROWS = 40; // extra rows rendered above + below the viewport
 let rows: GraphRow[] = [];
 let hasMore = false;
 let isLoading = false;
+
+// Single-selection (detail pane)
 let selectedSha: string | null = null;
+
+// Multi-selection for squash (display order = newest first, same as rows[])
+let multiSelectedShas: string[] = [];
+/** The SHA clicked most recently without shift (anchor for range-select). */
+let anchorSha: string | null = null;
+
+// Squash UI state
+let squashInProgress = false;
 
 // Virtual scroll
 let visibleStart = 0;
@@ -67,6 +81,12 @@ let commitCountEl: HTMLElement;
 let loadMoreRow: HTMLTableRowElement;
 let loadMoreBtn: HTMLButtonElement;
 let resizeHandle: HTMLElement;
+let squashBar: HTMLElement;
+let squashBarLabel: HTMLElement;
+let squashBarBtn: HTMLButtonElement;
+
+// Context menu
+let contextMenu: HTMLElement | null = null;
 
 // Search UI
 let searchInput: HTMLInputElement;
@@ -91,6 +111,18 @@ window.addEventListener('message', (event: MessageEvent<InboundMsg>) => {
     case 'searchResult':
       handleSearchResult(msg);
       break;
+    case 'squashStart':
+      handleSquashStart();
+      break;
+    case 'squashDone':
+      handleSquashDone();
+      break;
+    case 'squashCancelled':
+      handleSquashCancelled();
+      break;
+    case 'squashError':
+      handleSquashError(msg.message);
+      break;
   }
 });
 
@@ -106,11 +138,15 @@ function handleInit(msg: { rows: GraphRow[]; repoName: string; hasMore: boolean 
   hasMore = msg.hasMore;
   isLoading = false;
 
+  // Clear selection state on refresh
+  multiSelectedShas = [];
+  anchorSha = null;
+  selectedSha = null;
+
   repoNameEl.textContent = msg.repoName;
   updateCountLabel();
   renderAll();
-
-  // Show load-more if needed
+  syncSquashBar();
   syncLoadMoreRow();
 }
 
@@ -141,7 +177,6 @@ function handleSearchResult(msg: { matchedShas: string[] | null }): void {
 
 function dispatchSearch(query: string, searchType: SearchType): void {
   if (searchType === 'sha') {
-    // Client-side prefix match against loaded commits — no round-trip needed.
     const lower = query.toLowerCase();
     const matched = new Set(
       rows
@@ -150,7 +185,6 @@ function dispatchSearch(query: string, searchType: SearchType): void {
     );
     applySearchHighlight(matched);
   } else {
-    // Server-side: extension runs git log with appropriate flags.
     vscode.postMessage({ type: 'search', query, searchType });
   }
 }
@@ -163,13 +197,53 @@ function dispatchClearSearch(): void {
 function applySearchHighlight(matched: Set<string> | null): void {
   searchMatchedShas = matched;
 
-  // Show / hide no-results state
   noResultsEl.style.display = (matched !== null && matched.size === 0) ? '' : 'none';
 
-  // Force a full re-render so highlight classes are applied fresh
   visibleStart = 0;
   visibleEnd = 0;
   renderVisible();
+}
+
+// ─── Squash handlers ──────────────────────────────────────────────────────────
+
+function handleSquashStart(): void {
+  squashInProgress = true;
+  if (squashBarBtn) {
+    squashBarBtn.disabled = true;
+    squashBarBtn.textContent = 'Squashing…';
+  }
+}
+
+function handleSquashDone(): void {
+  squashInProgress = false;
+  multiSelectedShas = [];
+  anchorSha = null;
+  syncSquashBar();
+  refreshRowHighlights();
+}
+
+function handleSquashCancelled(): void {
+  squashInProgress = false;
+  if (squashBarBtn) {
+    squashBarBtn.disabled = false;
+    squashBarBtn.textContent = `Squash ${multiSelectedShas.length} commits`;
+  }
+}
+
+function handleSquashError(message: string): void {
+  squashInProgress = false;
+  if (squashBarBtn) {
+    squashBarBtn.disabled = false;
+    squashBarBtn.textContent = `Squash ${multiSelectedShas.length} commits`;
+  }
+  if (squashBarLabel) {
+    squashBarLabel.textContent = `⚠ ${message}`;
+    squashBarLabel.classList.add('squash-bar-error');
+    setTimeout(() => {
+      squashBarLabel.classList.remove('squash-bar-error');
+      syncSquashBarLabel();
+    }, 5000);
+  }
 }
 
 // ─── Shell construction ───────────────────────────────────────────────────────
@@ -217,6 +291,26 @@ function buildShell(): void {
   searchContainer.append(searchTypeSelect, searchInput, searchClearBtn);
   header.append(repoNameEl, commitCountEl, searchContainer);
   app.appendChild(header);
+
+  // Squash bar (hidden by default, shown when multi-select is active)
+  squashBar = el('div', '');
+  squashBar.id = 'squash-bar';
+  squashBar.style.display = 'none';
+
+  squashBarLabel = el('span', '');
+  squashBarLabel.id = 'squash-bar-label';
+
+  squashBarBtn = el('button', '');
+  squashBarBtn.id = 'squash-bar-btn';
+  squashBarBtn.addEventListener('click', onSquashClick);
+
+  const squashCancelBtn = el('button', '');
+  squashCancelBtn.id = 'squash-cancel-btn';
+  squashCancelBtn.textContent = 'Clear selection';
+  squashCancelBtn.addEventListener('click', clearMultiSelect);
+
+  squashBar.append(squashBarLabel, squashBarBtn, squashCancelBtn);
+  app.appendChild(squashBar);
 
   // Body
   const body = el('div', '');
@@ -310,8 +404,10 @@ function buildShell(): void {
   body.append(graphPane, resizeHandle, detailPane);
   app.appendChild(body);
 
-  // Scroll listener for virtual scrolling + infinite load
+  // Global listeners
   graphPane.addEventListener('scroll', onScroll, { passive: true });
+  document.addEventListener('click', dismissContextMenu);
+  document.addEventListener('keydown', onKeyDown);
 }
 
 // ─── Virtual scrolling ────────────────────────────────────────────────────────
@@ -342,7 +438,6 @@ function renderVisible(): void {
   visibleEnd = end;
 
   // Clear and re-render visible range
-  // Using innerHTML for simplicity (fast enough for ~80 rows at a time)
   const frag = document.createDocumentFragment();
 
   // Spacer row at the top
@@ -366,7 +461,17 @@ function renderVisible(): void {
   tbodyEl.replaceChildren(frag);
 }
 
+/** Re-apply selection classes to currently rendered rows without a full re-render. */
+function refreshRowHighlights(): void {
+  for (const tr of tbodyEl.querySelectorAll<HTMLTableRowElement>('.commit-row')) {
+    const sha = tr.dataset['sha'] ?? '';
+    tr.classList.toggle('selected', sha === selectedSha && multiSelectedShas.length === 0);
+    tr.classList.toggle('multi-selected', multiSelectedShas.includes(sha));
+  }
+}
+
 function onScroll(): void {
+  dismissContextMenu();
   renderVisible();
 
   // Trigger load-more when within 300px of the bottom
@@ -383,12 +488,20 @@ function onScroll(): void {
 function buildRow(row: GraphRow, _index: number): HTMLTableRowElement {
   const tr = document.createElement('tr');
   tr.className = 'commit-row';
-  if (row.sha === selectedSha) tr.classList.add('selected');
   if (searchMatchedShas !== null) {
     tr.classList.add(searchMatchedShas.has(row.sha) ? 'search-match' : 'search-dim');
   }
   tr.dataset['sha'] = row.sha;
-  tr.addEventListener('click', () => selectCommit(row.sha));
+
+  const isMultiSelected = multiSelectedShas.includes(row.sha);
+  const isSingleSelected = row.sha === selectedSha && multiSelectedShas.length === 0;
+
+  if (isSingleSelected) tr.classList.add('selected');
+  if (isMultiSelected) tr.classList.add('multi-selected');
+
+  // Click handler: supports Shift+click (range) and Ctrl/Cmd+click (toggle)
+  tr.addEventListener('click', (e: MouseEvent) => onRowClick(e, row.sha));
+  tr.addEventListener('contextmenu', (e: MouseEvent) => onRowRightClick(e, row.sha));
 
   // 1. Graph SVG
   const tdGraph = document.createElement('td');
@@ -438,6 +551,160 @@ function buildRow(row: GraphRow, _index: number): HTMLTableRowElement {
   tr.appendChild(tdDate);
 
   return tr;
+}
+
+// ─── Click handling ───────────────────────────────────────────────────────────
+
+function onRowClick(e: MouseEvent, sha: string): void {
+  dismissContextMenu();
+
+  const ctrl = e.ctrlKey || e.metaKey;
+  const shift = e.shiftKey;
+
+  if (shift && anchorSha) {
+    // Range-select from anchor to this row
+    selectRange(anchorSha, sha);
+  } else if (ctrl) {
+    // Toggle individual row
+    toggleMultiSelect(sha);
+    anchorSha = sha;
+  } else {
+    // Plain click: clear multi-select, single-select this commit
+    if (multiSelectedShas.length > 0) {
+      multiSelectedShas = [];
+      anchorSha = null;
+    }
+    anchorSha = sha;
+    selectCommit(sha);
+    return; // selectCommit handles the refresh
+  }
+
+  syncSquashBar();
+  refreshRowHighlights();
+}
+
+function onRowRightClick(e: MouseEvent, sha: string): void {
+  e.preventDefault();
+  e.stopPropagation();
+
+  // If the right-clicked row is not in the multi-selection, select it alone
+  if (!multiSelectedShas.includes(sha)) {
+    multiSelectedShas = [sha];
+    anchorSha = sha;
+    selectedSha = null;
+    syncSquashBar();
+    refreshRowHighlights();
+  }
+
+  showContextMenu(e.clientX, e.clientY);
+}
+
+/** Select a contiguous range between two SHAs (inclusive). */
+function selectRange(fromSha: string, toSha: string): void {
+  const fromIdx = rows.findIndex(r => r.sha === fromSha);
+  const toIdx = rows.findIndex(r => r.sha === toSha);
+  if (fromIdx === -1 || toIdx === -1) return;
+
+  const lo = Math.min(fromIdx, toIdx);
+  const hi = Math.max(fromIdx, toIdx);
+  multiSelectedShas = rows.slice(lo, hi + 1).map(r => r.sha);
+  selectedSha = null;
+}
+
+function toggleMultiSelect(sha: string): void {
+  const idx = multiSelectedShas.indexOf(sha);
+  if (idx === -1) {
+    multiSelectedShas.push(sha);
+    selectedSha = null;
+  } else {
+    multiSelectedShas.splice(idx, 1);
+    if (multiSelectedShas.length === 0) {
+      // Fall back to single-select
+      selectedSha = sha;
+    }
+  }
+}
+
+function clearMultiSelect(): void {
+  multiSelectedShas = [];
+  anchorSha = null;
+  syncSquashBar();
+  refreshRowHighlights();
+}
+
+// ─── Context menu ─────────────────────────────────────────────────────────────
+
+function showContextMenu(x: number, y: number): void {
+  dismissContextMenu();
+
+  const menu = document.createElement('div');
+  menu.id = 'context-menu';
+  menu.className = 'context-menu';
+
+  const count = multiSelectedShas.length;
+
+  if (count >= 2) {
+    const squashItem = document.createElement('div');
+    squashItem.className = 'context-menu-item';
+    squashItem.textContent = `Squash ${count} commits…`;
+    squashItem.addEventListener('click', (e) => {
+      e.stopPropagation();
+      dismissContextMenu();
+      onSquashClick();
+    });
+    menu.appendChild(squashItem);
+  } else {
+    const info = document.createElement('div');
+    info.className = 'context-menu-item context-menu-disabled';
+    info.textContent = 'Select 2+ commits to squash';
+    menu.appendChild(info);
+  }
+
+  // Position within viewport
+  document.body.appendChild(menu);
+  const menuRect = menu.getBoundingClientRect();
+  const vw = window.innerWidth;
+  const vh = window.innerHeight;
+  menu.style.left = `${Math.min(x, vw - menuRect.width - 4)}px`;
+  menu.style.top = `${Math.min(y, vh - menuRect.height - 4)}px`;
+
+  contextMenu = menu;
+}
+
+function dismissContextMenu(): void {
+  if (contextMenu) {
+    contextMenu.remove();
+    contextMenu = null;
+  }
+}
+
+// ─── Squash bar ───────────────────────────────────────────────────────────────
+
+function syncSquashBar(): void {
+  const count = multiSelectedShas.length;
+  if (count >= 2) {
+    squashBar.style.display = 'flex';
+    syncSquashBarLabel();
+    if (squashBarBtn) {
+      squashBarBtn.textContent = `Squash ${count} commits`;
+      squashBarBtn.disabled = squashInProgress;
+    }
+  } else {
+    squashBar.style.display = 'none';
+  }
+}
+
+function syncSquashBarLabel(): void {
+  if (!squashBarLabel) return;
+  const count = multiSelectedShas.length;
+  squashBarLabel.textContent = `${count} commits selected`;
+  squashBarLabel.classList.remove('squash-bar-error');
+}
+
+function onSquashClick(): void {
+  if (squashInProgress || multiSelectedShas.length < 2) return;
+  // Send SHAs in display order (newest→oldest, matching rows[] order)
+  vscode.postMessage({ type: 'squash', shas: [...multiSelectedShas] });
 }
 
 // ─── SVG graph cell ───────────────────────────────────────────────────────────
@@ -531,10 +798,12 @@ function darken(hex: string, amount: number): string {
 function selectCommit(sha: string): void {
   // Update selection state
   selectedSha = sha;
+  multiSelectedShas = [];
 
   // Update row highlight (re-query rendered rows)
   for (const tr of tbodyEl.querySelectorAll<HTMLTableRowElement>('.commit-row')) {
     tr.classList.toggle('selected', tr.dataset['sha'] === sha);
+    tr.classList.remove('multi-selected');
   }
 
   // Show loading in detail pane
@@ -571,6 +840,17 @@ function renderDetailContent(sha: string, row: GraphRow | undefined, rawDetail: 
   pre.textContent = rawDetail;
 
   detailPane.replaceChildren(header, pre);
+}
+
+// ─── Keyboard handling ────────────────────────────────────────────────────────
+
+function onKeyDown(e: KeyboardEvent): void {
+  if (e.key === 'Escape') {
+    dismissContextMenu();
+    if (multiSelectedShas.length > 0) {
+      clearMultiSelect();
+    }
+  }
 }
 
 // ─── Load more ────────────────────────────────────────────────────────────────

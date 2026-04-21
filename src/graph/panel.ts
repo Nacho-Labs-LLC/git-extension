@@ -3,6 +3,12 @@ import * as path from 'node:path';
 import { getLog, getCommitDetail } from '../git/log';
 import { getGraphRefs } from './refs';
 import { computeLayout, type GraphRow } from './layout';
+import {
+  validateContiguous,
+  getCommitMessages,
+  buildCombinedMessage,
+  squashCommits,
+} from '../git/squash';
 
 const INITIAL_PAGE = 500;
 const MORE_PAGE = 200;
@@ -16,7 +22,8 @@ type InboundMessage =
   | { type: 'loadMore' }
   | { type: 'selectCommit'; sha: string }
   | { type: 'search'; query: string; searchType: SearchType }
-  | { type: 'clearSearch' };
+  | { type: 'clearSearch' }
+  | { type: 'squash'; shas: string[] };
 
 interface InitMessage {
   type: 'init';
@@ -39,11 +46,35 @@ interface CommitDetailMessage {
 
 interface SearchResultMessage {
   type: 'searchResult';
-  /** Matched commit SHAs, or `null` to clear the active search. */
   matchedShas: string[] | null;
 }
 
-type OutboundMessage = InitMessage | AppendMessage | CommitDetailMessage | SearchResultMessage;
+interface SquashStartMessage {
+  type: 'squashStart';
+}
+
+interface SquashDoneMessage {
+  type: 'squashDone';
+}
+
+interface SquashCancelledMessage {
+  type: 'squashCancelled';
+}
+
+interface SquashErrorMessage {
+  type: 'squashError';
+  message: string;
+}
+
+type OutboundMessage =
+  | InitMessage
+  | AppendMessage
+  | CommitDetailMessage
+  | SearchResultMessage
+  | SquashStartMessage
+  | SquashDoneMessage
+  | SquashCancelledMessage
+  | SquashErrorMessage;
 
 // ─── Panel ────────────────────────────────────────────────────────────────────
 
@@ -64,6 +95,9 @@ export class CommitGraphPanel {
   /** Cumulative count of commits loaded so far (for pagination skip). */
   private loadedCount = 0;
   private hasMore = true;
+
+  /** True while a squash is in progress — prevents concurrent squash ops. */
+  private squashInProgress = false;
 
   // ── Constructor (private — callers use createOrShow) ──────────────────────
 
@@ -197,31 +231,176 @@ export class CommitGraphPanel {
         this.post<SearchResultMessage>({ type: 'searchResult', matchedShas: null });
         break;
       }
+
+      case 'squash':
+        await this.handleSquash(m.shas);
+        break;
     }
   }
 
   // ── Search ────────────────────────────────────────────────────────────────
 
-  /**
-   * Runs a git log search with the appropriate flags and returns the set of
-   * matching commit SHAs. Searches across the full history (no pagination cap).
-   */
   private async runSearch(query: string, searchType: SearchType): Promise<string[]> {
-    // Escape regex metacharacters so literal user input works as expected.
     const escaped = query.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
     const commits = await getLog({
       repoRoot: this.repoRoot,
-      topoOrder: false, // faster without topological ordering for search
-      maxCount: 10_000, // reasonable cap to meet the <500ms performance target
+      topoOrder: false,
+      maxCount: 10_000,
       grepPattern: searchType === 'message' ? escaped : undefined,
       authorPattern: searchType === 'author' ? escaped : undefined,
-      touchedPath: searchType === 'file' ? query : undefined, // paths aren't regexes
-      // touchedPath disables --all automatically inside buildLogArgs
+      touchedPath: searchType === 'file' ? query : undefined,
       all: searchType !== 'file',
     });
 
     return commits.map(c => c.sha);
+  }
+
+  // ── Squash orchestration ──────────────────────────────────────────────────
+
+  /**
+   * Full squash flow:
+   * 1. Validate the selection is contiguous.
+   * 2. Fetch commit messages and build a combined template.
+   * 3. Open a VS Code untitled document for the user to edit the message.
+   * 4. Wait for save → run the scripted rebase → refresh graph.
+   * 5. Wait for close-without-save → cancel.
+   */
+  private async handleSquash(displayOrderShas: string[]): Promise<void> {
+    if (this.squashInProgress) {
+      void vscode.window.showWarningMessage(
+        'Git Extension: a squash operation is already in progress.',
+      );
+      return;
+    }
+
+    // ── 1. Validate contiguity ──────────────────────────────────────────────
+    const validationError = await validateContiguous(this.repoRoot, displayOrderShas);
+    if (validationError) {
+      this.post<SquashErrorMessage>({ type: 'squashError', message: validationError });
+      void vscode.window.showErrorMessage(`Git Extension: ${validationError}`);
+      return;
+    }
+
+    // Oldest→newest for the squash helpers
+    const oldestFirstShas = [...displayOrderShas].reverse();
+
+    // ── 2. Fetch messages ───────────────────────────────────────────────────
+    const commitMessages = await getCommitMessages(this.repoRoot, oldestFirstShas);
+    const combinedTemplate = buildCombinedMessage(commitMessages);
+
+    // ── 3. Open editor ──────────────────────────────────────────────────────
+    this.squashInProgress = true;
+    this.post<SquashStartMessage>({ type: 'squashStart' });
+
+    const doc = await vscode.workspace.openTextDocument({
+      content: combinedTemplate,
+      language: 'text',
+    });
+
+    await vscode.window.showTextDocument(doc, {
+      viewColumn: vscode.ViewColumn.Beside,
+      preserveFocus: false,
+      preview: false,
+    });
+
+    // ── 4. Wait for save or close ───────────────────────────────────────────
+    await this.waitForSquashMessage(doc, oldestFirstShas);
+  }
+
+  /**
+   * Waits for the user to either save (confirm squash) or close without saving
+   * (cancel squash). Resolves when the squash document is closed.
+   */
+  private waitForSquashMessage(
+    doc: vscode.TextDocument,
+    oldestFirstShas: string[],
+  ): Promise<void> {
+    return new Promise<void>((resolve) => {
+      let saved = false;
+      let done = false;
+
+      const finish = (): void => {
+        if (done) return;
+        done = true;
+        this.squashInProgress = false;
+        savedSub.dispose();
+        closedSub.dispose();
+        resolve();
+      };
+
+      // Track saves for this specific document
+      const savedSub = vscode.workspace.onDidSaveTextDocument(async (savedDoc) => {
+        if (savedDoc !== doc || saved) return;
+        saved = true;
+
+        const message = savedDoc.getText();
+
+        // Strip comment lines (lines starting with #)
+        const cleanedMessage = message
+          .split('\n')
+          .filter((line) => !line.trimStart().startsWith('#'))
+          .join('\n')
+          .trim();
+
+        if (!cleanedMessage) {
+          void vscode.window.showErrorMessage(
+            'Git Extension: squash message is empty — cancelling.',
+          );
+          this.post<SquashCancelledMessage>({ type: 'squashCancelled' });
+          finish();
+          return;
+        }
+
+        // Run the squash
+        void vscode.window.withProgress(
+          {
+            location: vscode.ProgressLocation.Notification,
+            title: `Squashing ${oldestFirstShas.length} commits…`,
+            cancellable: false,
+          },
+          async () => {
+            const result = await squashCommits({
+              repoRoot: this.repoRoot,
+              shas: oldestFirstShas,
+              message: cleanedMessage,
+            });
+
+            if (result.success) {
+              this.post<SquashDoneMessage>({ type: 'squashDone' });
+              void vscode.window.showInformationMessage(
+                `Git Extension: squashed ${oldestFirstShas.length} commits successfully.`,
+              );
+
+              // Refresh the graph
+              this.loadedCount = 0;
+              this.hasMore = true;
+              await this.fetchAndPost('init');
+            } else {
+              this.post<SquashErrorMessage>({
+                type: 'squashError',
+                message: result.error ?? 'Squash failed.',
+              });
+              void vscode.window.showErrorMessage(
+                `Git Extension: squash failed — ${result.error ?? 'unknown error'}`,
+              );
+            }
+
+            finish();
+          },
+        );
+      });
+
+      // Detect close-without-save as cancellation
+      const closedSub = vscode.workspace.onDidCloseTextDocument((closedDoc) => {
+        if (closedDoc !== doc) return;
+        if (!saved) {
+          this.post<SquashCancelledMessage>({ type: 'squashCancelled' });
+          void vscode.window.showInformationMessage('Git Extension: squash cancelled.');
+          finish();
+        }
+      });
+    });
   }
 
   private post<T extends OutboundMessage>(msg: T): void {
