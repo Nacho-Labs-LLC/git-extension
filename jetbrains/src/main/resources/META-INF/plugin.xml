@@ -10,11 +10,57 @@
     <depends>com.intellij.modules.platform</depends>
     <depends>Git4Idea</depends>
 
+    <!-- ================================================================
+         Extensions
+         ================================================================ -->
     <extensions defaultExtensionNs="com.intellij">
+
+        <!-- Tool window (scaffold from T-021) -->
         <toolWindow
             id="Git Extension"
             anchor="bottom"
             factoryClass="com.gitextension.jetbrains.GitExtensionToolWindowFactory"
         />
+
+        <!--
+            Inlay hints provider for end-of-line blame.
+            language="" means the provider applies to every language.
+        -->
+        <codeInsight.inlayProvider
+            language=""
+            implementationClass="com.gitextension.jetbrains.blame.BlameInlayHintsProvider"
+        />
+
     </extensions>
+
+    <!-- ================================================================
+         Application listeners
+         ================================================================ -->
+    <applicationListeners>
+        <!--
+            Attaches a debounced caret listener to each editor so blame
+            refreshes within 150 ms of a caret move.
+        -->
+        <listener
+            class="com.gitextension.jetbrains.blame.BlameEditorListener"
+            topic="com.intellij.openapi.editor.event.EditorFactoryListener"
+        />
+    </applicationListeners>
+
+    <!-- ================================================================
+         Actions
+         ================================================================ -->
+    <actions>
+        <action
+            id="GitExtension.ToggleInlineBlame"
+            class="com.gitextension.jetbrains.blame.ToggleInlineBlameAction"
+            text="Toggle Inline Blame"
+            description="Show or hide the inline git blame annotation on the current line"
+            icon="AllIcons.Vcs.Annotate"
+        >
+            <!-- Ctrl+Shift+B (Cmd+Shift+B on macOS) -->
+            <keyboard-shortcut keymap="$default" first-keystroke="control shift B"/>
+        </action>
+    </actions>
+
 </idea-plugin>
