@@ -70,8 +70,92 @@
         "command": "gitextension.openCommitGraph",
         "title": "Open Commit Graph",
         "category": "Git"
+      },
+      {
+        "command": "gitextension.worktrees.refresh",
+        "title": "Refresh Worktrees",
+        "category": "Git",
+        "icon": "$(refresh)"
+      },
+      {
+        "command": "gitextension.worktrees.create",
+        "title": "Create Worktree",
+        "category": "Git",
+        "icon": "$(add)"
+      },
+      {
+        "command": "gitextension.worktrees.delete",
+        "title": "Delete Worktree",
+        "category": "Git"
+      },
+      {
+        "command": "gitextension.worktrees.open",
+        "title": "Open Worktree in New Window",
+        "category": "Git"
+      },
+      {
+        "command": "gitextension.worktrees.prune",
+        "title": "Prune Stale Worktrees",
+        "category": "Git"
       }
     ],
+    "views": {
+      "scm": [
+        {
+          "id": "gitextension.worktrees",
+          "name": "Worktrees",
+          "when": "gitOpenRepositoryCount > 0"
+        }
+      ]
+    },
+    "menus": {
+      "view/title": [
+        {
+          "command": "gitextension.worktrees.refresh",
+          "when": "view == gitextension.worktrees",
+          "group": "navigation"
+        },
+        {
+          "command": "gitextension.worktrees.create",
+          "when": "view == gitextension.worktrees",
+          "group": "navigation"
+        }
+      ],
+      "view/item/context": [
+        {
+          "command": "gitextension.worktrees.open",
+          "when": "view == gitextension.worktrees && (viewItem == 'worktree:main' || viewItem == 'worktree:link')",
+          "group": "worktrees@1"
+        },
+        {
+          "command": "gitextension.worktrees.delete",
+          "when": "view == gitextension.worktrees && viewItem == 'worktree:link'",
+          "group": "worktrees@2"
+        }
+      ],
+      "commandPalette": [
+        {
+          "command": "gitextension.worktrees.refresh",
+          "when": "gitOpenRepositoryCount > 0"
+        },
+        {
+          "command": "gitextension.worktrees.create",
+          "when": "gitOpenRepositoryCount > 0"
+        },
+        {
+          "command": "gitextension.worktrees.delete",
+          "when": "gitOpenRepositoryCount > 0"
+        },
+        {
+          "command": "gitextension.worktrees.open",
+          "when": "gitOpenRepositoryCount > 0"
+        },
+        {
+          "command": "gitextension.worktrees.prune",
+          "when": "gitOpenRepositoryCount > 0"
+        }
+      ]
+    },
     "keybindings": [
       {
         "command": "gitextension.toggleInlineBlame",
