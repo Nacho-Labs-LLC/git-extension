@@ -3,7 +3,7 @@
     <name>Git Extension</name>
     <vendor email="nate.rchrdsn@gmail.com" url="https://github.com/naterchrdsn">naterchrdsn</vendor>
     <description><![CDATA[
-        Free Git Extension: inline blame, commit graph, file history, and worktrees UI.
+        Free Git Extension: commit graph, inline blame, file history, and worktrees UI.
         A free replacement for GitLens paid features and the abandoned Git Graph extension.
     ]]></description>
 
@@ -14,6 +14,7 @@
         <toolWindow
             id="Git Extension"
             anchor="bottom"
+            icon="AllIcons.Vcs.Branch"
             factoryClass="com.gitextension.jetbrains.GitExtensionToolWindowFactory"
         />
     </extensions>
