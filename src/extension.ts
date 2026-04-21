@@ -5,6 +5,8 @@ import { InlineBlameDecoration } from './blame/inlineDecoration';
 import { CommitGraphPanel } from './graph/panel';
 import { resolveRepo } from './git/repo';
 import { GitFileProvider } from './git/virtualDocumentProvider';
+import { WorktreeProvider } from './worktrees/worktreeProvider';
+import { registerWorktreeCommands } from './worktrees/commands';
 
 /**
  * Extension entry point. Called the first time an activation event fires.
@@ -92,6 +94,41 @@ export function activate(context: vscode.ExtensionContext): void {
   context.subscriptions.push(
     vscode.workspace.registerTextDocumentContentProvider('gitfile', new GitFileProvider()),
   );
+
+  // T-017 + T-018: Worktrees tree view + CRUD commands.
+  const worktreeProvider = new WorktreeProvider();
+  context.subscriptions.push(worktreeProvider);
+
+  // Seed the repo root from the active editor or first workspace folder.
+  function updateWorktreeRepoRoot(): void {
+    const activeUri = vscode.window.activeTextEditor?.document.uri;
+    let root: string | null = null;
+    if (activeUri) {
+      root = resolveRepo(activeUri);
+    }
+    if (!root) {
+      const folders = vscode.workspace.workspaceFolders;
+      if (folders && folders.length > 0) {
+        root = resolveRepo(folders[0].uri);
+      }
+    }
+    worktreeProvider.setRepoRoot(root);
+  }
+
+  updateWorktreeRepoRoot();
+
+  context.subscriptions.push(
+    // Keep the tree view in sync when the user switches files.
+    vscode.window.onDidChangeActiveTextEditor(() => updateWorktreeRepoRoot()),
+    // Register the tree view in the SCM panel.
+    vscode.window.createTreeView('gitextension.worktrees', {
+      treeDataProvider: worktreeProvider,
+      showCollapseAll: false,
+    }),
+  );
+
+  // Register CRUD commands (T-018).
+  registerWorktreeCommands(context, worktreeProvider);
 
   console.log('[git-extension] activated');
 }
