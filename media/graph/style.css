@@ -261,6 +261,109 @@ body {
   opacity: 0.9;
 }
 
+/* ── Multi-select highlight ───────────────────────────────────────────────── */
+.commit-row.multi-selected td {
+  background: var(--vscode-list-inactiveSelectionBackground, rgba(9,71,113,0.55));
+  color: var(--vscode-list-inactiveSelectionForeground, inherit);
+  border-bottom-color: rgba(87, 199, 255, 0.15);
+}
+
+.commit-row.multi-selected .td-sha {
+  color: var(--color-sha);
+}
+.commit-row.multi-selected .td-author {
+  color: var(--color-author);
+}
+.commit-row.multi-selected .td-date {
+  color: var(--color-date);
+}
+
+/* ── Squash action bar ────────────────────────────────────────────────────── */
+#squash-bar {
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 8px;
+  background: var(--vscode-editorWidget-background, #252526);
+  border-bottom: 1px solid var(--color-border);
+  font-size: 0.88em;
+}
+
+#squash-bar-label {
+  flex: 1;
+  color: var(--color-fg);
+  opacity: 0.85;
+}
+
+#squash-bar-label.squash-bar-error {
+  color: var(--vscode-errorForeground, #f48771);
+  opacity: 1;
+}
+
+#squash-bar-btn {
+  background: var(--vscode-button-background, #0e639c);
+  color: var(--vscode-button-foreground, #ffffff);
+  border: none;
+  padding: 3px 10px;
+  border-radius: 3px;
+  cursor: pointer;
+  font-size: 0.9em;
+  white-space: nowrap;
+}
+#squash-bar-btn:hover:not(:disabled) {
+  background: var(--vscode-button-hoverBackground, #1177bb);
+}
+#squash-bar-btn:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+#squash-cancel-btn {
+  background: none;
+  border: 1px solid var(--color-border);
+  color: var(--color-fg);
+  padding: 3px 8px;
+  border-radius: 3px;
+  cursor: pointer;
+  font-size: 0.9em;
+  white-space: nowrap;
+  opacity: 0.7;
+}
+#squash-cancel-btn:hover {
+  opacity: 1;
+  background: var(--color-bg-hover);
+}
+
+/* ── Context menu ─────────────────────────────────────────────────────────── */
+.context-menu {
+  position: fixed;
+  z-index: 9999;
+  background: var(--vscode-menu-background, #252526);
+  border: 1px solid var(--vscode-menu-border, rgba(128,128,128,0.35));
+  border-radius: 4px;
+  box-shadow: 0 4px 12px rgba(0,0,0,0.4);
+  min-width: 180px;
+  padding: 4px 0;
+  font-size: 0.9em;
+}
+
+.context-menu-item {
+  padding: 5px 14px;
+  cursor: pointer;
+  color: var(--vscode-menu-foreground, var(--color-fg));
+  white-space: nowrap;
+}
+.context-menu-item:hover:not(.context-menu-disabled) {
+  background: var(--vscode-menu-selectionBackground, #094771);
+  color: var(--vscode-menu-selectionForeground, #ffffff);
+}
+.context-menu-disabled {
+  opacity: 0.45;
+  cursor: default;
+  font-style: italic;
+}
+
 /* ── Load-more button ─────────────────────────────────────────────────────── */
 #load-more-row td {
   text-align: center;

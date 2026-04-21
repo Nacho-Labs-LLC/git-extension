@@ -11,6 +11,9 @@
   var hasMore = false;
   var isLoading = false;
   var selectedSha = null;
+  var multiSelectedShas = [];
+  var anchorSha = null;
+  var squashInProgress = false;
   var visibleStart = 0;
   var visibleEnd = 0;
   var graphPane;
@@ -23,6 +26,10 @@
   var loadMoreRow;
   var loadMoreBtn;
   var resizeHandle;
+  var squashBar;
+  var squashBarLabel;
+  var squashBarBtn;
+  var contextMenu = null;
   window.addEventListener("message", (event) => {
     const msg = event.data;
     switch (msg.type) {
@@ -35,6 +42,18 @@
       case "commitDetail":
         handleCommitDetail(msg);
         break;
+      case "squashStart":
+        handleSquashStart();
+        break;
+      case "squashDone":
+        handleSquashDone();
+        break;
+      case "squashCancelled":
+        handleSquashCancelled();
+        break;
+      case "squashError":
+        handleSquashError(msg.message);
+        break;
     }
   });
   document.addEventListener("DOMContentLoaded", () => {
@@ -45,9 +64,13 @@
     rows = msg.rows;
     hasMore = msg.hasMore;
     isLoading = false;
+    multiSelectedShas = [];
+    anchorSha = null;
+    selectedSha = null;
     repoNameEl.textContent = msg.repoName;
     updateCountLabel();
     renderAll();
+    syncSquashBar();
     syncLoadMoreRow();
   }
   function handleAppend(msg) {
@@ -62,6 +85,42 @@
     const row = rows.find((r) => r.sha === msg.sha);
     renderDetailContent(msg.sha, row, msg.detail);
   }
+  function handleSquashStart() {
+    squashInProgress = true;
+    if (squashBarBtn) {
+      squashBarBtn.disabled = true;
+      squashBarBtn.textContent = "Squashing\u2026";
+    }
+  }
+  function handleSquashDone() {
+    squashInProgress = false;
+    multiSelectedShas = [];
+    anchorSha = null;
+    syncSquashBar();
+    refreshRowHighlights();
+  }
+  function handleSquashCancelled() {
+    squashInProgress = false;
+    if (squashBarBtn) {
+      squashBarBtn.disabled = false;
+      squashBarBtn.textContent = `Squash ${multiSelectedShas.length} commits`;
+    }
+  }
+  function handleSquashError(message) {
+    squashInProgress = false;
+    if (squashBarBtn) {
+      squashBarBtn.disabled = false;
+      squashBarBtn.textContent = `Squash ${multiSelectedShas.length} commits`;
+    }
+    if (squashBarLabel) {
+      squashBarLabel.textContent = `\u26A0 ${message}`;
+      squashBarLabel.classList.add("squash-bar-error");
+      setTimeout(() => {
+        squashBarLabel.classList.remove("squash-bar-error");
+        syncSquashBarLabel();
+      }, 5e3);
+    }
+  }
   function buildShell() {
     const app = document.getElementById("app");
     app.innerHTML = "";
@@ -73,6 +132,20 @@
     commitCountEl.id = "commit-count";
     header.append(repoNameEl, commitCountEl);
     app.appendChild(header);
+    squashBar = el("div", "");
+    squashBar.id = "squash-bar";
+    squashBar.style.display = "none";
+    squashBarLabel = el("span", "");
+    squashBarLabel.id = "squash-bar-label";
+    squashBarBtn = el("button", "");
+    squashBarBtn.id = "squash-bar-btn";
+    squashBarBtn.addEventListener("click", onSquashClick);
+    const squashCancelBtn = el("button", "");
+    squashCancelBtn.id = "squash-cancel-btn";
+    squashCancelBtn.textContent = "Clear selection";
+    squashCancelBtn.addEventListener("click", clearMultiSelect);
+    squashBar.append(squashBarLabel, squashBarBtn, squashCancelBtn);
+    app.appendChild(squashBar);
     const body = el("div", "");
     body.id = "graph-body";
     graphPane = el("div", "");
@@ -112,6 +185,8 @@
     body.append(graphPane, resizeHandle, detailPane);
     app.appendChild(body);
     graphPane.addEventListener("scroll", onScroll, { passive: true });
+    document.addEventListener("click", dismissContextMenu);
+    document.addEventListener("keydown", onKeyDown);
   }
   function renderAll() {
     scrollContainer.style.height = `${rows.length * ROW_H + 32}px`;
@@ -147,7 +222,15 @@
     frag.appendChild(bottomSpacer);
     tbodyEl.replaceChildren(frag);
   }
+  function refreshRowHighlights() {
+    for (const tr of tbodyEl.querySelectorAll(".commit-row")) {
+      const sha = tr.dataset["sha"] ?? "";
+      tr.classList.toggle("selected", sha === selectedSha && multiSelectedShas.length === 0);
+      tr.classList.toggle("multi-selected", multiSelectedShas.includes(sha));
+    }
+  }
   function onScroll() {
+    dismissContextMenu();
     renderVisible();
     if (!isLoading && hasMore) {
       const { scrollTop, scrollHeight, clientHeight } = graphPane;
@@ -159,10 +242,15 @@
   function buildRow(row, _index) {
     const tr = document.createElement("tr");
     tr.className = "commit-row";
-    if (row.sha === selectedSha)
-      tr.classList.add("selected");
     tr.dataset["sha"] = row.sha;
-    tr.addEventListener("click", () => selectCommit(row.sha));
+    const isMultiSelected = multiSelectedShas.includes(row.sha);
+    const isSingleSelected = row.sha === selectedSha && multiSelectedShas.length === 0;
+    if (isSingleSelected)
+      tr.classList.add("selected");
+    if (isMultiSelected)
+      tr.classList.add("multi-selected");
+    tr.addEventListener("click", (e) => onRowClick(e, row.sha));
+    tr.addEventListener("contextmenu", (e) => onRowRightClick(e, row.sha));
     const tdGraph = document.createElement("td");
     tdGraph.className = "td-graph";
     tdGraph.appendChild(buildGraphSvg(row));
@@ -199,6 +287,128 @@
     tdDate.textContent = formatDate(row.timestamp);
     tr.appendChild(tdDate);
     return tr;
+  }
+  function onRowClick(e, sha) {
+    dismissContextMenu();
+    const ctrl = e.ctrlKey || e.metaKey;
+    const shift = e.shiftKey;
+    if (shift && anchorSha) {
+      selectRange(anchorSha, sha);
+    } else if (ctrl) {
+      toggleMultiSelect(sha);
+      anchorSha = sha;
+    } else {
+      if (multiSelectedShas.length > 0) {
+        multiSelectedShas = [];
+        anchorSha = null;
+      }
+      anchorSha = sha;
+      selectCommit(sha);
+      return;
+    }
+    syncSquashBar();
+    refreshRowHighlights();
+  }
+  function onRowRightClick(e, sha) {
+    e.preventDefault();
+    e.stopPropagation();
+    if (!multiSelectedShas.includes(sha)) {
+      multiSelectedShas = [sha];
+      anchorSha = sha;
+      selectedSha = null;
+      syncSquashBar();
+      refreshRowHighlights();
+    }
+    showContextMenu(e.clientX, e.clientY);
+  }
+  function selectRange(fromSha, toSha) {
+    const fromIdx = rows.findIndex((r) => r.sha === fromSha);
+    const toIdx = rows.findIndex((r) => r.sha === toSha);
+    if (fromIdx === -1 || toIdx === -1)
+      return;
+    const lo = Math.min(fromIdx, toIdx);
+    const hi = Math.max(fromIdx, toIdx);
+    multiSelectedShas = rows.slice(lo, hi + 1).map((r) => r.sha);
+    selectedSha = null;
+  }
+  function toggleMultiSelect(sha) {
+    const idx = multiSelectedShas.indexOf(sha);
+    if (idx === -1) {
+      multiSelectedShas.push(sha);
+      selectedSha = null;
+    } else {
+      multiSelectedShas.splice(idx, 1);
+      if (multiSelectedShas.length === 0) {
+        selectedSha = sha;
+      }
+    }
+  }
+  function clearMultiSelect() {
+    multiSelectedShas = [];
+    anchorSha = null;
+    syncSquashBar();
+    refreshRowHighlights();
+  }
+  function showContextMenu(x, y) {
+    dismissContextMenu();
+    const menu = document.createElement("div");
+    menu.id = "context-menu";
+    menu.className = "context-menu";
+    const count = multiSelectedShas.length;
+    if (count >= 2) {
+      const squashItem = document.createElement("div");
+      squashItem.className = "context-menu-item";
+      squashItem.textContent = `Squash ${count} commits\u2026`;
+      squashItem.addEventListener("click", (e) => {
+        e.stopPropagation();
+        dismissContextMenu();
+        onSquashClick();
+      });
+      menu.appendChild(squashItem);
+    } else {
+      const info = document.createElement("div");
+      info.className = "context-menu-item context-menu-disabled";
+      info.textContent = "Select 2+ commits to squash";
+      menu.appendChild(info);
+    }
+    document.body.appendChild(menu);
+    const menuRect = menu.getBoundingClientRect();
+    const vw = window.innerWidth;
+    const vh = window.innerHeight;
+    menu.style.left = `${Math.min(x, vw - menuRect.width - 4)}px`;
+    menu.style.top = `${Math.min(y, vh - menuRect.height - 4)}px`;
+    contextMenu = menu;
+  }
+  function dismissContextMenu() {
+    if (contextMenu) {
+      contextMenu.remove();
+      contextMenu = null;
+    }
+  }
+  function syncSquashBar() {
+    const count = multiSelectedShas.length;
+    if (count >= 2) {
+      squashBar.style.display = "flex";
+      syncSquashBarLabel();
+      if (squashBarBtn) {
+        squashBarBtn.textContent = `Squash ${count} commits`;
+        squashBarBtn.disabled = squashInProgress;
+      }
+    } else {
+      squashBar.style.display = "none";
+    }
+  }
+  function syncSquashBarLabel() {
+    if (!squashBarLabel)
+      return;
+    const count = multiSelectedShas.length;
+    squashBarLabel.textContent = `${count} commits selected`;
+    squashBarLabel.classList.remove("squash-bar-error");
+  }
+  function onSquashClick() {
+    if (squashInProgress || multiSelectedShas.length < 2)
+      return;
+    vscode.postMessage({ type: "squash", shas: [...multiSelectedShas] });
   }
   var SVG_NS = "http://www.w3.org/2000/svg";
   function buildGraphSvg(row) {
@@ -264,8 +474,10 @@
   }
   function selectCommit(sha) {
     selectedSha = sha;
+    multiSelectedShas = [];
     for (const tr of tbodyEl.querySelectorAll(".commit-row")) {
       tr.classList.toggle("selected", tr.dataset["sha"] === sha);
+      tr.classList.remove("multi-selected");
     }
     detailPane.classList.add("visible");
     detailPane.innerHTML = `<div class="detail-loading">Loading\u2026</div>`;
@@ -289,6 +501,14 @@
     const pre = el("pre", "detail-body-pre");
     pre.textContent = rawDetail;
     detailPane.replaceChildren(header, pre);
+  }
+  function onKeyDown(e) {
+    if (e.key === "Escape") {
+      dismissContextMenu();
+      if (multiSelectedShas.length > 0) {
+        clearMultiSelect();
+      }
+    }
   }
   function loadMore() {
     if (isLoading || !hasMore)
