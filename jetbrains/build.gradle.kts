@@ -35,3 +35,18 @@ kotlin {
         allWarningsAsErrors = true
     }
 }
+
+// ── Sync webview assets from the VS Code extension ────────────────────────────
+// The compiled JS and CSS from T-012 are reused verbatim inside the JCEF panel.
+// Run `./gradlew syncWebviewAssets` (or just `./gradlew build`) to refresh.
+val syncWebviewAssets by tasks.registering(Copy::class) {
+    description = "Copy compiled graph webview assets from the VS Code extension into plugin resources."
+    from(rootProject.projectDir.resolve("../media/graph")) {
+        include("main.js", "style.css")
+    }
+    into(layout.projectDirectory.dir("src/main/resources/webview"))
+}
+
+tasks.named("processResources") {
+    dependsOn(syncWebviewAssets)
+}
