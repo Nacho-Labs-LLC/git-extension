@@ -13,6 +13,8 @@
   var selectedSha = null;
   var visibleStart = 0;
   var visibleEnd = 0;
+  var searchMatchedShas = null;
+  var searchDebounceTimer;
   var graphPane;
   var scrollContainer;
   var commitTable;
@@ -23,6 +25,10 @@
   var loadMoreRow;
   var loadMoreBtn;
   var resizeHandle;
+  var searchInput;
+  var searchTypeSelect;
+  var searchClearBtn;
+  var noResultsEl;
   window.addEventListener("message", (event) => {
     const msg = event.data;
     switch (msg.type) {
@@ -34,6 +40,9 @@
         break;
       case "commitDetail":
         handleCommitDetail(msg);
+        break;
+      case "searchResult":
+        handleSearchResult(msg);
         break;
     }
   });
@@ -62,6 +71,33 @@
     const row = rows.find((r) => r.sha === msg.sha);
     renderDetailContent(msg.sha, row, msg.detail);
   }
+  function handleSearchResult(msg) {
+    applySearchHighlight(
+      msg.matchedShas === null ? null : new Set(msg.matchedShas)
+    );
+  }
+  function dispatchSearch(query, searchType) {
+    if (searchType === "sha") {
+      const lower = query.toLowerCase();
+      const matched = new Set(
+        rows.filter((r) => r.sha.toLowerCase().startsWith(lower)).map((r) => r.sha)
+      );
+      applySearchHighlight(matched);
+    } else {
+      vscode.postMessage({ type: "search", query, searchType });
+    }
+  }
+  function dispatchClearSearch() {
+    applySearchHighlight(null);
+    vscode.postMessage({ type: "clearSearch" });
+  }
+  function applySearchHighlight(matched) {
+    searchMatchedShas = matched;
+    noResultsEl.style.display = matched !== null && matched.size === 0 ? "" : "none";
+    visibleStart = 0;
+    visibleEnd = 0;
+    renderVisible();
+  }
   function buildShell() {
     const app = document.getElementById("app");
     app.innerHTML = "";
@@ -71,7 +107,31 @@
     repoNameEl.id = "repo-name";
     commitCountEl = el("span", "");
     commitCountEl.id = "commit-count";
-    header.append(repoNameEl, commitCountEl);
+    const searchContainer = el("div", "search-container");
+    searchTypeSelect = document.createElement("select");
+    searchTypeSelect.id = "search-type";
+    searchTypeSelect.title = "Search type";
+    ["message", "author", "sha", "file"].forEach((type) => {
+      const opt = document.createElement("option");
+      opt.value = type;
+      opt.textContent = type.charAt(0).toUpperCase() + type.slice(1);
+      searchTypeSelect.appendChild(opt);
+    });
+    searchInput = document.createElement("input");
+    searchInput.type = "text";
+    searchInput.id = "search-input";
+    searchInput.className = "search-input";
+    searchInput.placeholder = "Search commits\u2026";
+    searchInput.setAttribute("autocomplete", "off");
+    searchInput.setAttribute("spellcheck", "false");
+    searchClearBtn = document.createElement("button");
+    searchClearBtn.id = "search-clear-btn";
+    searchClearBtn.className = "search-clear-btn";
+    searchClearBtn.textContent = "\xD7";
+    searchClearBtn.title = "Clear search";
+    searchClearBtn.style.display = "none";
+    searchContainer.append(searchTypeSelect, searchInput, searchClearBtn);
+    header.append(repoNameEl, commitCountEl, searchContainer);
     app.appendChild(header);
     const body = el("div", "");
     body.id = "graph-body";
@@ -104,6 +164,36 @@
     commitTable.appendChild(loadMoreRow);
     scrollContainer.appendChild(commitTable);
     graphPane.appendChild(scrollContainer);
+    noResultsEl = el("div", "");
+    noResultsEl.id = "no-results";
+    noResultsEl.textContent = "No commits match your search.";
+    noResultsEl.style.display = "none";
+    graphPane.appendChild(noResultsEl);
+    searchInput.addEventListener("input", () => {
+      const query = searchInput.value.trim();
+      searchClearBtn.style.display = query ? "" : "none";
+      clearTimeout(searchDebounceTimer);
+      if (!query) {
+        dispatchClearSearch();
+        return;
+      }
+      searchDebounceTimer = setTimeout(() => {
+        dispatchSearch(query, searchTypeSelect.value);
+      }, 300);
+    });
+    searchClearBtn.addEventListener("click", () => {
+      searchInput.value = "";
+      searchClearBtn.style.display = "none";
+      clearTimeout(searchDebounceTimer);
+      dispatchClearSearch();
+    });
+    searchTypeSelect.addEventListener("change", () => {
+      const query = searchInput.value.trim();
+      if (!query)
+        return;
+      clearTimeout(searchDebounceTimer);
+      dispatchSearch(query, searchTypeSelect.value);
+    });
     resizeHandle = el("div", "");
     resizeHandle.id = "resize-handle";
     setupResizeHandle();
@@ -161,6 +251,9 @@
     tr.className = "commit-row";
     if (row.sha === selectedSha)
       tr.classList.add("selected");
+    if (searchMatchedShas !== null) {
+      tr.classList.add(searchMatchedShas.has(row.sha) ? "search-match" : "search-dim");
+    }
     tr.dataset["sha"] = row.sha;
     tr.addEventListener("click", () => selectCommit(row.sha));
     const tdGraph = document.createElement("td");
