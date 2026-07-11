@@ -220,18 +220,6 @@ export class BlameCommandsController implements vscode.Disposable {
     }
   }
 
-  async openCommitGraph(): Promise<void> {
-    // T-012 will register 'gitextension.commitGraph.reveal'. Until then, fail
-    // soft with a message so Command Palette invocation is a no-op rather
-    // than an error toast.
-    try {
-      await vscode.commands.executeCommand('gitextension.commitGraph.reveal');
-    } catch {
-      void vscode.window.showInformationMessage(
-        'Git: commit graph will be available once T-012 lands.',
-      );
-    }
-  }
 
   dispose(): void {
     this.emitter.dispose();
@@ -267,7 +255,6 @@ export function registerBlameCommands(
   bind('gitextension.copyCommitSha', () => controller.copyCommitSha());
   bind('gitextension.openCommitDiff', () => controller.openCommitDiff());
   bind('gitextension.openFileAtCommit', () => controller.openFileAtCommit());
-  bind('gitextension.openCommitGraph', () => controller.openCommitGraph());
 
   // Seed the context keys so any `when` clauses using them have a defined
   // state from activation onward. Inline blame starts enabled by default (T-008).

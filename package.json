@@ -7,7 +7,7 @@
   "license": "MIT",
   "repository": {
     "type": "git",
-    "url": "https://github.com/naterchrdsn/git-extension.git"
+    "url": "https://github.com/Nacho-Labs-LLC/git-extension.git"
   },
   "engines": {
     "vscode": "^1.85.0"
@@ -177,7 +177,7 @@
     "typecheck": "tsc --noEmit",
     "lint": "eslint src --ext ts",
     "package": "vsce package --no-dependencies",
-    "pretest:integration": "pnpm run compile:test",
+    "pretest:integration": "pnpm run compile && pnpm run compile:test",
     "test:unit": "node --import tsx --test \"src/git/**/*.test.ts\"",
     "test:integration": "node out/test/runTests.js",
     "test": "pnpm run test:unit && pnpm run test:integration"
@@ -186,9 +186,12 @@
     "@types/mocha": "^10.0.10",
     "@types/node": "^20.11.0",
     "@types/vscode": "^1.85.0",
+    "@typescript-eslint/eslint-plugin": "^7.18.0",
+    "@typescript-eslint/parser": "^7.18.0",
     "@vscode/test-electron": "^2.5.2",
     "@vscode/vsce": "^2.24.0",
     "esbuild": "^0.20.0",
+    "eslint": "^8.57.1",
     "glob": "^11.1.0",
     "mocha": "^11.7.5",
     "tsx": "^4.7.0",
