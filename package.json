@@ -178,7 +178,7 @@
     "lint": "eslint src --ext ts",
     "package": "vsce package --no-dependencies",
     "pretest:integration": "pnpm run compile && pnpm run compile:test",
-    "test:unit": "node --import tsx --test \"src/git/**/*.test.ts\"",
+    "test:unit": "glob --cmd=node --cmd-arg=--import --cmd-arg=tsx --cmd-arg=--test \"src/git/**/*.test.ts\"",
     "test:integration": "node out/test/runTests.js",
     "test": "pnpm run test:unit && pnpm run test:integration"
   },
