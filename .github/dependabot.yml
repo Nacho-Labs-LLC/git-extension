@@ -10,6 +10,10 @@ updates:
       time: "06:00"
       timezone: America/New_York
     open-pull-requests-limit: 5
+    # Match the oldest supported editor API; review with engines.vscode changes.
+    ignore:
+      - dependency-name: "@types/vscode"
+        versions: [">1.85.0"]
     labels:
       - dependencies
     commit-message:
