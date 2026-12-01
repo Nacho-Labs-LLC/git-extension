@@ -7,6 +7,7 @@ import * as path from 'node:path';
 import { promisify } from 'node:util';
 
 import { blameFile, parseBlamePorcelain, type BlameEntry } from './blame';
+import { gitBlameLineSha } from './gitBlameSha';
 
 const execFileAsync = promisify(execFile);
 
@@ -284,6 +285,51 @@ describe('blameFile (integration against fixture)', () => {
 
     const entries = await blameFile(workTree, binaryPath);
     assert.deepEqual(entries, []);
+  });
+
+  for (const relativePath of ['..notes.ts', path.join('..config', 'settings.ts')]) {
+    it(`blames an in-repository path beginning with two dots: ${relativePath}`, async () => {
+      const filePath = path.join(workTree, relativePath);
+      fs.mkdirSync(path.dirname(filePath), { recursive: true });
+      fs.writeFileSync(filePath, 'export const value = true;\n', 'utf8');
+      execFileSync('git', ['-C', workTree, 'add', '--', relativePath], { stdio: 'pipe' });
+      execFileSync('git', ['-C', workTree, 'commit', '-m', 'test: add dot-prefixed path'], {
+        stdio: 'pipe',
+      });
+      const sha = execFileSync('git', ['-C', workTree, 'rev-parse', 'HEAD'], {
+        encoding: 'utf8',
+      }).trim();
+
+      const entries = await blameFile(workTree, filePath);
+      assert.equal(entries.length, 1);
+      assert.equal(entries[0]!.line, 1);
+      assert.equal(entries[0]!.sha, sha);
+      assert.equal(entries[0]!.author, 'Test Runner');
+      assert.equal(entries[0]!.summary, 'test: add dot-prefixed path');
+      assert.equal(entries[0]!.isUncommitted, false);
+      assert.equal(await gitBlameLineSha(workTree, filePath, 1), sha);
+    });
+  }
+
+  for (const [rootDir, relativePath] of [['src', 'README.md'], ['sr', 'src/hello.ts']] as const) {
+    it(`rejects a tracked path outside the supplied ${rootDir} root`, async () => {
+      const root = path.join(workTree, rootDir);
+      const filePath = path.join(workTree, relativePath);
+      fs.mkdirSync(root, { recursive: true });
+      // Git can blame this path from the nested root. Only our containment
+      // guard rejects it; an empty result caused by a Git error cannot pass.
+      const raw = execFileSync('git', [
+        '-C', root, 'blame', '--porcelain', '--', path.relative(root, filePath),
+      ], { encoding: 'utf8' });
+      assert.ok(parseBlamePorcelain(raw).length > 0);
+      assert.deepEqual(await blameFile(root, filePath), []);
+      assert.equal(await gitBlameLineSha(root, filePath, 1), null);
+    });
+  }
+
+  it('returns [] when filePath is repoRoot itself', async () => {
+    assert.deepEqual(await blameFile(workTree, workTree), []);
+    assert.equal(await gitBlameLineSha(workTree, workTree, 1), null);
   });
 
   it('returns [] for a path outside repoRoot (traversal guard)', async () => {
