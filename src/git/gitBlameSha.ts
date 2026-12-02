@@ -30,7 +30,8 @@ export async function gitBlameLineSha(
     return null;
   }
   const relPath = path.relative(repoRoot, filePath);
-  if (!relPath || relPath.startsWith('..')) {
+  // Reject parent components, not valid names such as `..notes.ts`.
+  if (!relPath || relPath === '..' || relPath.startsWith(`..${path.sep}`) || path.isAbsolute(relPath)) {
     return null;
   }
 
