@@ -15,20 +15,51 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
-
       - uses: pnpm/action-setup@v6
         with:
           version: 9
-
+      # Only build/launcher tools require Node 22; this is not an editor floor.
       - uses: actions/setup-node@v7
         with:
-          node-version: 20
+          node-version: 22
           cache: pnpm
           cache-dependency-path: pnpm-lock.yaml
-
       - run: pnpm install --frozen-lockfile
       - run: pnpm run typecheck
       - run: pnpm run lint
       - run: pnpm run compile
+      - run: pnpm run compile:test
       - run: pnpm run test:unit
       - run: pnpm run package
+      # Keep the existing Node 20 native unit contract; do not run vsce here.
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 20
+      - run: pnpm run test:unit
+
+  integration:
+    name: Electron (${{ matrix.vscode }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        vscode: ['1.85.0', 'stable']
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+        with:
+          version: 9
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: pnpm
+          cache-dependency-path: pnpm-lock.yaml
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm run compile:test
+      - run: xvfb-run -a pnpm run test:integration
+        env:
+          VSCODE_VERSION: ${{ matrix.vscode }}
+      - run: pnpm run package
+      - run: xvfb-run -a pnpm run test:vsix
+        env:
+          VSCODE_VERSION: ${{ matrix.vscode }}
