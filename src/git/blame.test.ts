@@ -272,7 +272,7 @@ describe('blameFile (integration against fixture)', () => {
     fs.mkdirSync(path.dirname(binaryPath), { recursive: true });
     fs.writeFileSync(
       binaryPath,
-      Buffer.from([0x00, 0x01, 0x02, 0x00, 0xff, 0x00, 0xab, 0xcd]),
+      Uint8Array.from([0x00, 0x01, 0x02, 0x00, 0xff, 0x00, 0xab, 0xcd]),
     );
     execFileSync('git', ['-C', workTree, 'add', 'assets/blob.bin'], {
       stdio: 'pipe',

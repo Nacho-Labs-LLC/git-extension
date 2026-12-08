@@ -6,11 +6,17 @@ async function main(): Promise<void> {
   const extensionTestsPath = path.resolve(__dirname, './suite/index');
 
   await runTests({
+    version: process.env.VSCODE_VERSION ?? 'stable',
     extensionDevelopmentPath,
     extensionTestsPath,
+    extensionTestsEnv: { VSCODE_VERSION: process.env.VSCODE_VERSION ?? 'stable' },
     launchArgs: [
       '--disable-extensions',   // faster CI — no other extensions interfere
       '--no-sandbox',           // required in headless Linux CI
+      '--disable-gpu',
+      '--skip-welcome',
+      '--skip-release-notes',
+      '--disable-workspace-trust',
     ],
   });
 }
