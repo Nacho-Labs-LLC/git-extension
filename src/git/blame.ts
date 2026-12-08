@@ -240,11 +240,10 @@ export async function blameFile(
   const absFile = path.resolve(filePath);
   const rel = path.relative(absRoot, absFile);
 
-  // Empty means "filePath === repoRoot" (not a file we can blame), and a
-  // `..` prefix / absolute result means the path escaped the repo. Either
-  // case returns [] — callers should have filtered already, but defence
-  // in depth is cheap.
-  if (!rel || rel.startsWith('..') || path.isAbsolute(rel)) {
+  // Empty means "filePath === repoRoot" (not a file we can blame). A parent
+  // path component or absolute result means the path escaped the repo;
+  // names like `..notes.ts` and `..config/file.ts` are still inside it.
+  if (!rel || rel === '..' || rel.startsWith(`..${path.sep}`) || path.isAbsolute(rel)) {
     return [];
   }
 
